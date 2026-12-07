@@ -441,12 +441,19 @@ export class Aggregator {
     return lockingGrant(this.grants, held, { name: call.name, args });
   }
 
-  /** The `note` of each server the client sees a tool of, one `server: note` line each. */
+  /**
+   * The `note` of each server the client may see, one `server: note` line each. A server whose tools aren't known yet
+   * (starting, down, awaiting sign-in) keeps its note: the bridge reads instructions once, so dropping it would lose it for the session.
+   */
   instructions(clientFilter?: ToolFilter): string | undefined {
-    const listed = new Set(this.listTools(clientFilter).map((t) => t.upstreamName));
-    const lines = [...listed].flatMap((name) => {
+    const seen = new Set(this.listTools(clientFilter).map((t) => t.upstreamName));
+    const known = new Set(this.toolCache?.map((t) => t.upstreamName));
+    const profiles = this.heldProfiles(this.heldGrants(clientFilter));
+    const names = [...this.groups.keys(), ...[...this.upstreams.values()].filter((e) => !e.group).map((e) => e.name)];
+    const lines = names.flatMap((name) => {
       const note = this.listedConfig(name)?.note;
-      return typeof note === "string" && note ? [`${name}: ${note}`] : [];
+      const maySee = seen.has(name) || (!known.has(name) && profiles[name]?.length !== 0);
+      return maySee && typeof note === "string" && note ? [`${name}: ${note}`] : [];
     });
     return lines.length ? lines.join("\n") : undefined;
   }

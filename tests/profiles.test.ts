@@ -69,18 +69,6 @@ describe("withNote", () => {
   });
 });
 
-describe("Aggregator.instructions", () => {
-  test("lists the note of each server the client sees a tool of", async () => {
-    const agg = new Aggregator();
-    await agg.connect({ mcpServers: {} });
-    const upstreams = (agg as unknown as { upstreams: Map<string, unknown> }).upstreams;
-    upstreams.set("docs", { name: "docs", tools: [find], config: { command: "x", note: "Prefer the team space." }, state: "connected" });
-    upstreams.set("plain", { name: "plain", tools: [find], config: { command: "x" }, state: "connected" });
-    expect(agg.instructions()).toBe("docs: Prefer the team space.");
-    expect(agg.instructions({ exclude: ["find"] })).toBeUndefined();
-  });
-});
-
 describe("routeProfile", () => {
   const { group } = expandProfiles("mongo", mongo, profiles);
 
@@ -129,6 +117,14 @@ describe("Aggregator profile groups", () => {
     expect(tool).toMatchObject({ upstreamName: "mongo", originalName: "find" });
     expect(agg.isCallable("mongo__find", { grants: ["bp"] })).toBe(true);
     expect(agg.listTools(both)[0].inputSchema.properties?.profile).toMatchObject({ enum: ["main", "bp"] });
+  });
+
+  test("the group's note reaches only a client holding one of its profiles", () => {
+    const { agg } = aggregatorWithGroup();
+    const group = (agg as unknown as { groups: Map<string, { config: ServerConfig }> }).groups.get("mongo")!;
+    group.config = { ...group.config, note: "Read only." };
+    expect(agg.instructions({ grants: ["bp"] })).toBe("mongo: Read only.");
+    expect(agg.instructions()).toBeUndefined();
   });
 
   test("leaves out a tool whose own `profile` argument the selector would shadow", () => {

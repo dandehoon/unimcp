@@ -314,7 +314,7 @@ PROFILE_ARG      = "profile"                            (profiles.ts)
 
 - `include` / `exclude`: globs on the unprefixed tool name, applied before aggregation. In every name glob (`nameGlob`) `*` spans a `/`, as resource names often hold one
 - `enabled: false`: skipped in `aggregator.connect()` without removing the config
-- `note`: guidance on the whole server; the daemon sends each visible server's note as `<server>: <note>` lines in its MCP `instructions` (per client filter), and the bridge passes the daemon's on at startup, so a changed note reaches a client when its bridge restarts
+- `note`: guidance on the whole server; the daemon sends it as a `<server>: <note>` line of its MCP `instructions` to each client that sees one of the server's tools, or may (tools not known yet: starting, down, awaiting sign-in). The bridge passes the daemon's on at startup, so a changed note or grant reaches a client when its bridge restarts
 - `toolNotes`: guidance appended to one tool's description, keyed by the unprefixed tool name; follows hot reload like the tool list
 
 ---
