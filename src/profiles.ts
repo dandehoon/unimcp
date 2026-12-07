@@ -77,6 +77,13 @@ export function withoutPinnedArgs(tool: Tool, pinArgs: Record<string, unknown> |
   };
 }
 
+/** The configured note appended to the tool's description. */
+export function withNote(tool: Tool, notes: Record<string, string> | undefined): Tool {
+  const note = notes?.[tool.name];
+  if (typeof note !== "string" || !note) return tool;
+  return { ...tool, description: tool.description ? `${tool.description}\n\n${note}` : note };
+}
+
 /** The member a group call goes to, and the arguments it receives (selector removed). */
 export function routeProfile(group: ProfileGroup, args: Record<string, unknown>): { member: string; args: Record<string, unknown> } {
   const { [PROFILE_ARG]: profile, ...rest } = args;

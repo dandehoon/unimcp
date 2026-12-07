@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/client";
 import type { Profile, ServerConfig } from "../src/config.js";
-import { expandProfiles, findServer, routeProfile, withProfileArg, withoutPinnedArgs } from "../src/profiles.js";
+import { expandProfiles, findServer, routeProfile, withNote, withProfileArg, withoutPinnedArgs } from "../src/profiles.js";
 import { Aggregator } from "../src/aggregator.js";
 
 const mongo: ServerConfig = {
@@ -59,6 +59,16 @@ describe("tool schema rewrites", () => {
   });
 });
 
+describe("withNote", () => {
+  test("appends the tool's note to its description; other tools are untouched", () => {
+    const tool = { ...find, description: "Find documents." };
+    expect(withNote(tool, { find: "Default to limit 10." }).description).toBe("Find documents.\n\nDefault to limit 10.");
+    expect(withNote({ ...find, description: undefined }, { find: "Note." }).description).toBe("Note.");
+    expect(withNote(tool, { other: "x" })).toBe(tool);
+    expect(withNote(tool, undefined)).toBe(tool);
+  });
+});
+
 describe("routeProfile", () => {
   const { group } = expandProfiles("mongo", mongo, profiles);
 
@@ -107,6 +117,14 @@ describe("Aggregator profile groups", () => {
     expect(tool).toMatchObject({ upstreamName: "mongo", originalName: "find" });
     expect(agg.isCallable("mongo__find", { grants: ["bp"] })).toBe(true);
     expect(agg.listTools(both)[0].inputSchema.properties?.profile).toMatchObject({ enum: ["main", "bp"] });
+  });
+
+  test("the group's note reaches only a client holding one of its profiles", () => {
+    const { agg } = aggregatorWithGroup();
+    const group = (agg as unknown as { groups: Map<string, { config: ServerConfig }> }).groups.get("mongo")!;
+    group.config = { ...group.config, note: "Read only." };
+    expect(agg.instructions({ grants: ["bp"] })).toBe("mongo: Read only.");
+    expect(agg.instructions()).toBeUndefined();
   });
 
   test("leaves out a tool whose own `profile` argument the selector would shadow", () => {

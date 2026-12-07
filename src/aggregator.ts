@@ -1,7 +1,7 @@
 import { Client, type Tool } from "@modelcontextprotocol/client";
 import { type Config, type GrantRule, type Profile, type ServerConfig, type ToolFilter, isHttpServer } from "./config.js";
 import { type NameMatcher, lockedPatterns, lockingGrant, nameGlob } from "./grants.js";
-import { PROFILE_ARG, type ProfileGroup, expandProfiles, routeProfile, takesProfileArg, withProfileArg, withoutPinnedArgs } from "./profiles.js";
+import { PROFILE_ARG, type ProfileGroup, expandProfiles, routeProfile, takesProfileArg, withNote, withProfileArg, withoutPinnedArgs } from "./profiles.js";
 import { AuthRequiredError } from "./oauth.js";
 import { type Content, EMPTY_CONTENT, listContent } from "./catalog.js";
 import { substituteCommands } from "./substitute.js";
@@ -362,9 +362,9 @@ export class Aggregator {
       originalName: t.name,
     }));
     const plain = [...this.upstreams.values()].filter((e) => !e.group)
-      .flatMap((e) => listed(e.name, e.tools.map((t) => withoutPinnedArgs(t, e.config.pinArgs))));
+      .flatMap((e) => listed(e.name, e.tools.map((t) => rewritten(t, e.config))));
     const grouped = [...this.groups.values()].flatMap((g) =>
-      listed(g.name, this.groupTools(g).map((t) => withoutPinnedArgs(t, g.config.pinArgs))));
+      listed(g.name, this.groupTools(g).map((t) => rewritten(t, g.config))));
     return [...plain, ...grouped];
   }
 
@@ -439,6 +439,23 @@ export class Aggregator {
     // Judged on the arguments the upstream receives: a pinned value can't dodge a rule by being left out.
     const args = { ...call.args, ...this.listedConfig(server)?.pinArgs };
     return lockingGrant(this.grants, held, { name: call.name, args });
+  }
+
+  /**
+   * The `note` of each server the client may see, one `server: note` line each. A server whose tools aren't known yet
+   * (starting, down, awaiting sign-in) keeps its note: the bridge reads instructions once, so dropping it would lose it for the session.
+   */
+  instructions(clientFilter?: ToolFilter): string | undefined {
+    const seen = new Set(this.listTools(clientFilter).map((t) => t.upstreamName));
+    const known = new Set(this.toolCache?.map((t) => t.upstreamName));
+    const profiles = this.heldProfiles(this.heldGrants(clientFilter));
+    const names = [...this.groups.keys(), ...[...this.upstreams.values()].filter((e) => !e.group).map((e) => e.name)];
+    const lines = names.flatMap((name) => {
+      const note = this.listedConfig(name)?.note;
+      const maySee = seen.has(name) || (!known.has(name) && profiles[name]?.length !== 0);
+      return maySee && typeof note === "string" && note ? [`${name}: ${note}`] : [];
+    });
+    return lines.length ? lines.join("\n") : undefined;
   }
 
   /** Config of a server as clients see it: a group or a plain server, never a group's member. */
@@ -677,6 +694,11 @@ export class Aggregator {
 }
 
 // --- helpers ---
+
+/** A tool as clients see it: pinned args hidden, the configured note appended. */
+function rewritten(tool: Tool, srv: ServerConfig): Tool {
+  return withNote(withoutPinnedArgs(tool, srv.pinArgs), srv.toolNotes);
+}
 
 /** Whether a failed call means the server is gone. A slow tool times out on a healthy server too, so a timeout pings it first. */
 async function isGone(client: Client, err: unknown): Promise<boolean> {

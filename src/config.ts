@@ -48,6 +48,10 @@ type CommonFields = {
   exclude?: string[];
   /** Arguments fixed for every call: dropped from the tool schemas and filled in on each call. */
   pinArgs?: Record<string, unknown>;
+  /** Guidance for the agent on the whole server, sent in the MCP server instructions. */
+  note?: string;
+  /** Guidance for the agent on one tool, appended to its description; keyed by the unprefixed tool name. */
+  toolNotes?: Record<string, string>;
 };
 
 export type StdioServer = CommonFields & {
