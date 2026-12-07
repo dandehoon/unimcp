@@ -441,6 +441,16 @@ export class Aggregator {
     return lockingGrant(this.grants, held, { name: call.name, args });
   }
 
+  /** The `note` of each server the client sees a tool of, one `server: note` line each. */
+  instructions(clientFilter?: ToolFilter): string | undefined {
+    const listed = new Set(this.listTools(clientFilter).map((t) => t.upstreamName));
+    const lines = [...listed].flatMap((name) => {
+      const note = this.listedConfig(name)?.note;
+      return typeof note === "string" && note ? [`${name}: ${note}`] : [];
+    });
+    return lines.length ? lines.join("\n") : undefined;
+  }
+
   /** Config of a server as clients see it: a group or a plain server, never a group's member. */
   private listedConfig(name: string): ServerConfig | undefined {
     const entry = this.upstreams.get(name);
@@ -680,7 +690,7 @@ export class Aggregator {
 
 /** A tool as clients see it: pinned args hidden, the configured note appended. */
 function rewritten(tool: Tool, srv: ServerConfig): Tool {
-  return withNote(withoutPinnedArgs(tool, srv.pinArgs), srv.notes);
+  return withNote(withoutPinnedArgs(tool, srv.pinArgs), srv.toolNotes);
 }
 
 /** Whether a failed call means the server is gone. A slow tool times out on a healthy server too, so a timeout pings it first. */

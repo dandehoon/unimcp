@@ -44,7 +44,8 @@ Agents also get `unimcp__refresh`: it reconnects servers that are down and re-re
       "url": "https://example.com/mcp",
       "headers": { "Authorization": "Bearer $(pass show api-token)" },
       "pinArgs": { "workspace": "main" },                      // fixed on every call, hidden from clients
-      "notes": { "create_page": "Default to the team space." } // appended to that tool's description
+      "note": "Pages live in the team space.",                 // sent to the agent as server instructions
+      "toolNotes": { "create_page": "Default to draft." }      // appended to that tool's description
     },
     "experimental": { "command": "npx", "args": ["-y", "experimental-mcp"], "enabled": false }
   }

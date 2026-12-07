@@ -29,10 +29,6 @@ export async function runBridge(opts: BridgeOptions): Promise<void> {
   let daemonUrl = new URL(`http://${opts.host}:${opts.port}/mcp`);
   let headers = buildFilterHeaders();
 
-  const server = new Server(
-    MCP_SERVER_IDENTITY,
-    { capabilities: { tools: { listChanged: true }, ...CONTENT_CAPABILITIES } }
-  );
   // The daemon says when an upstream's tools or resources appear or change, e.g. a server back after an outage.
   const onToolsChanged = () => {
     server.sendToolListChanged().catch((err) => log("[bridge] tools/list_changed failed:", String(err)));
@@ -43,6 +39,11 @@ export async function runBridge(opts: BridgeOptions): Promise<void> {
   const notices = { onToolsChanged, onResourcesChanged };
 
   let client = await createClient({ url: daemonUrl, headers, notices });
+  // Instructions are fixed at initialize: a note changed later reaches the client when it restarts the bridge.
+  const server = new Server(
+    MCP_SERVER_IDENTITY,
+    { capabilities: { tools: { listChanged: true }, ...CONTENT_CAPABILITIES }, instructions: client.getInstructions() }
+  );
   let lastReconnectAt = 0;
 
   const initialTools = await client.listTools();

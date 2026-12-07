@@ -28,7 +28,7 @@ type McpServerDeps = { aggregator: Aggregator; signIns: SignIns; clientFilter?: 
 function buildMcpServer({ aggregator, signIns, clientFilter }: McpServerDeps): Server {
   const server = new Server(
     MCP_SERVER_IDENTITY,
-    { capabilities: { tools: { listChanged: true }, ...CONTENT_CAPABILITIES } }
+    { capabilities: { tools: { listChanged: true }, ...CONTENT_CAPABILITIES }, instructions: aggregator.instructions(clientFilter) }
   );
   serveContent(server, { aggregator, clientFilter, signInError: (name) => signInError({ aggregator, signIns, server: name }) });
 

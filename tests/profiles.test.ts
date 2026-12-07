@@ -69,6 +69,18 @@ describe("withNote", () => {
   });
 });
 
+describe("Aggregator.instructions", () => {
+  test("lists the note of each server the client sees a tool of", async () => {
+    const agg = new Aggregator();
+    await agg.connect({ mcpServers: {} });
+    const upstreams = (agg as unknown as { upstreams: Map<string, unknown> }).upstreams;
+    upstreams.set("docs", { name: "docs", tools: [find], config: { command: "x", note: "Prefer the team space." }, state: "connected" });
+    upstreams.set("plain", { name: "plain", tools: [find], config: { command: "x" }, state: "connected" });
+    expect(agg.instructions()).toBe("docs: Prefer the team space.");
+    expect(agg.instructions({ exclude: ["find"] })).toBeUndefined();
+  });
+});
+
 describe("routeProfile", () => {
   const { group } = expandProfiles("mongo", mongo, profiles);
 
