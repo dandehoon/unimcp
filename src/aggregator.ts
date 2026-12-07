@@ -1,7 +1,7 @@
 import { Client, type Tool } from "@modelcontextprotocol/client";
 import { type Config, type GrantRule, type Profile, type ServerConfig, type ToolFilter, isHttpServer } from "./config.js";
 import { type NameMatcher, lockedPatterns, lockingGrant, nameGlob } from "./grants.js";
-import { PROFILE_ARG, type ProfileGroup, expandProfiles, routeProfile, takesProfileArg, withProfileArg, withoutPinnedArgs } from "./profiles.js";
+import { PROFILE_ARG, type ProfileGroup, expandProfiles, routeProfile, takesProfileArg, withNote, withProfileArg, withoutPinnedArgs } from "./profiles.js";
 import { AuthRequiredError } from "./oauth.js";
 import { type Content, EMPTY_CONTENT, listContent } from "./catalog.js";
 import { substituteCommands } from "./substitute.js";
@@ -362,9 +362,9 @@ export class Aggregator {
       originalName: t.name,
     }));
     const plain = [...this.upstreams.values()].filter((e) => !e.group)
-      .flatMap((e) => listed(e.name, e.tools.map((t) => withoutPinnedArgs(t, e.config.pinArgs))));
+      .flatMap((e) => listed(e.name, e.tools.map((t) => rewritten(t, e.config))));
     const grouped = [...this.groups.values()].flatMap((g) =>
-      listed(g.name, this.groupTools(g).map((t) => withoutPinnedArgs(t, g.config.pinArgs))));
+      listed(g.name, this.groupTools(g).map((t) => rewritten(t, g.config))));
     return [...plain, ...grouped];
   }
 
@@ -677,6 +677,11 @@ export class Aggregator {
 }
 
 // --- helpers ---
+
+/** A tool as clients see it: pinned args hidden, the configured note appended. */
+function rewritten(tool: Tool, srv: ServerConfig): Tool {
+  return withNote(withoutPinnedArgs(tool, srv.pinArgs), srv.notes);
+}
 
 /** Whether a failed call means the server is gone. A slow tool times out on a healthy server too, so a timeout pings it first. */
 async function isGone(client: Client, err: unknown): Promise<boolean> {

@@ -48,6 +48,8 @@ type CommonFields = {
   exclude?: string[];
   /** Arguments fixed for every call: dropped from the tool schemas and filled in on each call. */
   pinArgs?: Record<string, unknown>;
+  /** Text appended to a tool's description, by unprefixed tool name: guidance for the agent. */
+  notes?: Record<string, string>;
 };
 
 export type StdioServer = CommonFields & {

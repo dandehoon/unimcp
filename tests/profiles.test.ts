@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/client";
 import type { Profile, ServerConfig } from "../src/config.js";
-import { expandProfiles, findServer, routeProfile, withProfileArg, withoutPinnedArgs } from "../src/profiles.js";
+import { expandProfiles, findServer, routeProfile, withNote, withProfileArg, withoutPinnedArgs } from "../src/profiles.js";
 import { Aggregator } from "../src/aggregator.js";
 
 const mongo: ServerConfig = {
@@ -56,6 +56,16 @@ describe("tool schema rewrites", () => {
     expect(Object.keys(tool.inputSchema.properties ?? {})).toEqual(["profile", "collection"]);
     expect(tool.inputSchema.required).toEqual(["profile", "collection"]);
     expect(tool.inputSchema.properties?.profile).toMatchObject({ enum: ["main", "bp"], description: "Which mongo profile to use\n- main: ads, prod" });
+  });
+});
+
+describe("withNote", () => {
+  test("appends the tool's note to its description; other tools are untouched", () => {
+    const tool = { ...find, description: "Find documents." };
+    expect(withNote(tool, { find: "Default to limit 10." }).description).toBe("Find documents.\n\nDefault to limit 10.");
+    expect(withNote({ ...find, description: undefined }, { find: "Note." }).description).toBe("Note.");
+    expect(withNote(tool, { other: "x" })).toBe(tool);
+    expect(withNote(tool, undefined)).toBe(tool);
   });
 });
 

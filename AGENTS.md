@@ -314,6 +314,7 @@ PROFILE_ARG      = "profile"                            (profiles.ts)
 
 - `include` / `exclude`: globs on the unprefixed tool name, applied before aggregation. In every name glob (`nameGlob`) `*` spans a `/`, as resource names often hold one
 - `enabled: false`: skipped in `aggregator.connect()` without removing the config
+- `notes`: text appended to a tool's description, keyed by the unprefixed tool name
 
 ---
 
