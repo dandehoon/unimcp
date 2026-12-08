@@ -139,6 +139,19 @@ describe("refresh", () => {
     expect(toolChanges).toBe(before.tools);
   });
 
+  test("a listing that fails keeps its last answer without costing the others theirs", async () => {
+    const u = await upstream();
+    const agg = aggregator();
+    await agg.connect(config(u.port));
+    await eventually(() => route(agg.contentSources(), "note://base") !== undefined);
+    const client = (agg as unknown as { upstreams: Map<string, { client: { listResourceTemplates: () => Promise<never> } }> }).upstreams.get("up")!.client;
+    client.listResourceTemplates = () => Promise.reject(new Error("templates unavailable"));
+
+    u.addResource("added");
+    await eventually(() => route(agg.contentSources(), "note://added") !== undefined);
+    expect(state(agg)).toBe("connected");
+  });
+
   test("a down server's resources still route, and reading one reconnects it", async () => {
     const first = await upstream();
     first.addResource("kept");

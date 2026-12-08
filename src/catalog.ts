@@ -11,14 +11,31 @@ export const EMPTY_CONTENT: Content = { resources: [], templates: [], skills: []
 
 const SKILL_SCHEME = "skill://";
 
-/** A server without the capability lists nothing: the SDK answers empty rather than asking it. */
-export async function listContent(client: Client, label: string): Promise<Content> {
-  const [{ resources }, { resourceTemplates }, skills] = await Promise.all([
-    client.listResources(),
-    client.listResourceTemplates(),
+/** `failures`: the listings that failed, each keeping `previous`'s part. */
+export type ContentListing = { content: Content; failures: unknown[] };
+
+type ListContentOptions = { label: string; previous: Content };
+
+/**
+ * Each listing apart, so one a server fails (templates it never implemented, say) doesn't cost it the
+ * others; throws only when all fail. Bypasses the SDK's response cache: a re-read must reach the server.
+ * A server without the capability lists nothing: the SDK answers empty rather than asking it.
+ */
+export async function listContent(client: Client, { label, previous }: ListContentOptions): Promise<ContentListing> {
+  const fresh = { cacheMode: "refresh" } as const;
+  const [resources, templates, skills] = await Promise.allSettled([
+    client.listResources(undefined, fresh).then((r) => r.resources),
+    client.listResourceTemplates(undefined, fresh).then((r) => r.resourceTemplates),
     listSkills(client, label),
   ]);
-  return { resources, templates: resourceTemplates, skills };
+  const failures = [resources, templates, skills].flatMap((r) => r.status === "rejected" ? [r.reason] : []);
+  if (failures.length === 3) throw failures[0];
+  const content = {
+    resources: resources.status === "fulfilled" ? resources.value : previous.resources,
+    templates: templates.status === "fulfilled" ? templates.value : previous.templates,
+    skills: skills.status === "fulfilled" ? skills.value : previous.skills,
+  };
+  return { content, failures };
 }
 
 // --- helpers ---

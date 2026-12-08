@@ -252,7 +252,9 @@ export class Aggregator {
         const tools = await listToolsWithin(client, label);
         if (isLive()) this.setTools(entry, tools);
       } else {
-        const content = await withTimeout(listContent(client, label), CONNECT_TIMEOUT_MS, `${label} resource listing timed out`);
+        const listed = listContent(client, { label, previous: entry.content });
+        const { content, failures } = await withTimeout(listed, CONNECT_TIMEOUT_MS, `${label} resource listing timed out`);
+        for (const err of failures) log(`${label} listing content failed, keeping the last:`, this.masked(entry, err));
         if (isLive()) this.setContent(entry, content);
       }
     } catch (err) {
@@ -576,8 +578,8 @@ export class Aggregator {
   }
 
   /**
-   * Reconnects the servers that are down and re-reads the tools of those connected, among the
-   * listed `names` (all by default; a group covers its members). Never restarts a healthy one:
+   * Reconnects the servers that are down, connects the held profiles not used yet, and re-reads the
+   * tools of those connected, among the listed `names` (all by default; a group covers its members). Never restarts a healthy one:
    * other clients share it. A group's members go one at a time, as `connectGroup` does.
    */
   async refresh({ servers, clientFilter }: RefreshOptions = {}): Promise<UpstreamStatus[]> {
@@ -596,9 +598,10 @@ export class Aggregator {
 
   private async refreshEntry(entry: UpstreamEntry): Promise<void> {
     if (entry.state === "connected") await Promise.all([this.relist(entry, entry.client, "tools"), this.relist(entry, entry.client, "content")]);
-    if (entry.state !== "failed" && entry.state !== "reconnecting") return;
+    if (entry.state !== "failed" && entry.state !== "reconnecting" && entry.state !== "idle") return;
     if (this.startingConflict(entry, entry.group ? this.groups.get(entry.group) : undefined)) return;
-    await this.retryIfDown(entry.name);
+    // A profile not used yet connects too: until then the client gets none of its skills or resources.
+    await (entry.state === "idle" ? this.onDemandReconnect(entry) : this.retryIfDown(entry.name));
   }
 
   /** Settles once no upstream is `starting`: each has connected, failed, or been given up on. */
@@ -736,7 +739,7 @@ function blankEntry(name: string, config: ServerConfig, state: "failed" | "idle"
 }
 
 async function listToolsWithin(client: Client, label: string): Promise<Tool[]> {
-  return (await withTimeout(client.listTools(), CONNECT_TIMEOUT_MS, `${label} listing timed out`)).tools;
+  return (await withTimeout(client.listTools(undefined, { cacheMode: "refresh" }), CONNECT_TIMEOUT_MS, `${label} listing timed out`)).tools;
 }
 
 /** A profile member counts only for a client holding its profile: the others aren't this client's to see or start. */
