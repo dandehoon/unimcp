@@ -42,6 +42,21 @@ describe("unimcp__refresh", () => {
     await expect(callRefresh({ aggregator, args: { servers: "up" } })).rejects.toThrow("must be a list");
   });
 
+  test("connects a held profile not used yet", async () => {
+    const u = await startUpstream();
+    upstreams.push(u);
+    const aggregator = new Aggregator();
+    live.push(aggregator);
+    const url = `http://127.0.0.1:${u.port}/mcp`;
+    await aggregator.connect({ mcpServers: { up: { type: "http", url } }, profiles: { up: { a: { vars: {} }, b: { vars: {} } } } } as unknown as Config);
+    const stateOf = (name: string) => aggregator.getStatus().find((s) => s.name === name)?.state;
+    expect(stateOf("up.b")).toBe("idle");
+
+    const result = report(await callRefresh({ aggregator, args: { servers: ["up"] }, clientFilter: { grants: ["b"] } }));
+    expect(result.servers).toEqual([{ name: "up.b", state: "connected" }]);
+    expect(stateOf("up.a")).toBe("connected");
+  });
+
   test("lists only the named servers' tools, and all of them for an empty list", async () => {
     const aggregator = await connected();
     expect(report(await callRefresh({ aggregator, args: { servers: ["up"] } })).tools).toEqual(["up__ping", "up__slow"]);

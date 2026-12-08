@@ -8,7 +8,7 @@ import { RESERVED_SERVER_NAME } from "./utils.js";
 
 export const REFRESH_TOOL: Tool = {
   name: `${RESERVED_SERVER_NAME}${SEP}refresh`,
-  description: "Reconnects MCP servers that are down and re-reads the tools of those connected. "
+  description: "Reconnects MCP servers that are down, starts the profiles you hold not in use yet, and re-reads the tools of those connected. "
     + "Call when an expected tool is missing, a call fails with a connection error, or tools seem out of date. "
     + "Returns each server's state (a profile's as `server.profile`), why it is down, and the tools now available. "
     + `A server still connecting after ${REFRESH_WAIT_MS / 1_000} s is reported as it stands and keeps connecting: call again later. `

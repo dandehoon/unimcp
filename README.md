@@ -24,7 +24,7 @@ unimcp                   # in a terminal: daemon status and tools
 
 Each client spawns a thin stdio bridge; the bridges share one HTTP daemon (port 4848, or a free one) that serves upstream tools as `serverName__toolName`. A daemon serves one context — the config file, the unimcp version and the values of the `${VAR}`s it references — so different secrets get separate daemons.
 
-Agents also get `unimcp__refresh`: it reconnects servers that are down and re-reads the tools of connected ones, optionally limited to `servers`. A server can't be named `unimcp`.
+Agents also get `unimcp__refresh`: it reconnects servers that are down, starts the profiles the client holds that aren't in use yet, and re-reads the tools of connected ones, optionally limited to `servers`. A server can't be named `unimcp`.
 
 ## Configuration
 
