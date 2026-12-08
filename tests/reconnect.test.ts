@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { Aggregator, type AggregatorOptions } from "../src/aggregator.js";
 import type { Config } from "../src/config.js";
 import { route } from "../src/resources.js";
+import { ProtocolError, ProtocolErrorCode } from "@modelcontextprotocol/client";
 import { wasNotDelivered } from "../src/transport.js";
 import { startUpstream, type Upstream } from "./fixtures/http-upstream.js";
 
@@ -75,6 +76,17 @@ describe("upstream reconnect", () => {
     expect(await agg.callTool("up__ping", {})).toMatchObject({ content: [{ text: "pong" }] });
   });
 
+  test("an upstream's own error worded like a refused connection is not sent again", async () => {
+    const u = await upstream();
+    const agg = aggregator();
+    await agg.connect(config(u.port));
+    let sent = 0;
+    const answer = () => { sent++; return Promise.reject(new ProtocolError(ProtocolErrorCode.InternalError, "connect ECONNREFUSED 127.0.0.1:5432")); };
+    await expect(agg.request("up", answer)).rejects.toThrow(/ECONNREFUSED/);
+    expect(sent).toBe(1);
+    expect(state(agg)).toBe("connected");
+  });
+
   test("a call that times out on a server still answering leaves it connected", async () => {
     let release!: () => void;
     const u = await upstream({ slow: new Promise<void>((r) => { release = r; }) });
@@ -89,6 +101,10 @@ describe("upstream reconnect", () => {
 describe("wasNotDelivered", () => {
   test("sees a refused connection behind Node's bare fetch error", () => {
     expect(wasNotDelivered(new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED 127.0.0.1:1") }))).toBe(true);
+  });
+
+  test("the server's own JSON-RPC error was delivered, whatever its text", () => {
+    expect(wasNotDelivered(new ProtocolError(ProtocolErrorCode.InternalError, "connect ECONNREFUSED 127.0.0.1:5432"))).toBe(false);
   });
 
   test("a reset mid-request may have run the call", () => {

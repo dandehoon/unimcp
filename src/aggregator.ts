@@ -1,4 +1,4 @@
-import { Client, type Tool } from "@modelcontextprotocol/client";
+import { Client, ProtocolError, type Tool } from "@modelcontextprotocol/client";
 import { type Config, type GrantRule, type Profile, type ServerConfig, type ToolFilter, isHttpServer } from "./config.js";
 import { type NameMatcher, lockedPatterns, lockingGrant, nameGlob } from "./grants.js";
 import { PROFILE_ARG, type ProfileGroup, expandProfiles, routeProfile, takesProfileArg, withNote, withProfileArg, withoutPinnedArgs } from "./profiles.js";
@@ -704,6 +704,8 @@ function rewritten(tool: Tool, srv: ServerConfig): Tool {
 async function isGone(client: Client, err: unknown): Promise<boolean> {
   // Tokens expired with no refresh token: down until someone signs in, though the connection is up.
   if (err instanceof AuthRequiredError) return true;
+  // The server answered: an error it returned, however worded, says nothing about the connection.
+  if (err instanceof ProtocolError && !isTimeout(err)) return false;
   if (!isTimeout(err)) return isTransportError(err) || wasNotDelivered(err);
   try {
     await withTimeout(client.ping(), PING_TIMEOUT_MS, "ping timed out");
