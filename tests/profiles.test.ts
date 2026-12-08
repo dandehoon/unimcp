@@ -12,8 +12,8 @@ const mongo: ServerConfig = {
   pinArgs: { connectionId: "preconfigured" },
 };
 const profiles = {
-  main: { vars: { uri: "$(pw get main)", app: "a" }, description: "ads, prod" },
-  bp: { vars: { uri: "$(pw get bp)", app: "b" } },
+  alpha: { vars: { uri: "$(pass show alpha)", app: "a" }, description: "orders, prod" },
+  beta: { vars: { uri: "$(pass show beta)", app: "b" } },
 };
 
 const find: Tool = {
@@ -24,15 +24,15 @@ const find: Tool = {
 describe("expandProfiles", () => {
   test("one member per profile, with every {var} filled from it", () => {
     const { group, members } = expandProfiles("mongo", mongo, profiles);
-    expect(group).toMatchObject({ name: "mongo", profiles: ["main", "bp"] });
-    expect(members.map((m) => m.name)).toEqual(["mongo.main", "mongo.bp"]);
-    expect(members[0].srv).toMatchObject({ args: ["mongodb-mcp-server", "--app", "a"], env: { TELEMETRY: "off", URI: "$(pw get main)" } });
-    expect(members[1].srv).toMatchObject({ args: ["mongodb-mcp-server", "--app", "b"], env: { URI: "$(pw get bp)" } });
+    expect(group).toMatchObject({ name: "mongo", profiles: ["alpha", "beta"] });
+    expect(members.map((m) => m.name)).toEqual(["mongo.alpha", "mongo.beta"]);
+    expect(members[0].srv).toMatchObject({ args: ["mongodb-mcp-server", "--app", "a"], env: { TELEMETRY: "off", URI: "$(pass show alpha)" } });
+    expect(members[1].srv).toMatchObject({ args: ["mongodb-mcp-server", "--app", "b"], env: { URI: "$(pass show beta)" } });
     expect(members[0].srv).toMatchObject({ exclude: ["connect"], pinArgs: { connectionId: "preconfigured" } });
   });
 
   test("rejects a var the profile doesn't set, and a pinned selector", () => {
-    expect(() => expandProfiles("mongo", mongo, { main: { vars: { uri: "x" } } })).toThrow(/profile 'main' sets no "app" var/);
+    expect(() => expandProfiles("mongo", mongo, { alpha: { vars: { uri: "x" } } })).toThrow(/profile 'alpha' sets no "app" var/);
     expect(() => expandProfiles("s", { command: "x", pinArgs: { profile: "a" } }, { a: { vars: {} } })).toThrow(/pinned/);
   });
 });
@@ -42,7 +42,7 @@ describe("findServer", () => {
 
   test("finds a plain server and a profile member, never the bare group", () => {
     expect(findServer(config, "plain")).toEqual({ command: "y" });
-    expect(findServer(config, "mongo.bp")).toMatchObject({ env: { URI: "$(pw get bp)" } });
+    expect(findServer(config, "mongo.beta")).toMatchObject({ env: { URI: "$(pass show beta)" } });
     expect(findServer(config, "mongo")).toBeUndefined();
     expect(findServer(config, "mongo.nope")).toBeUndefined();
     expect(findServer(config, "mongo.constructor")).toBeUndefined();
@@ -55,7 +55,7 @@ describe("tool schema rewrites", () => {
     const tool = withProfileArg(withoutPinnedArgs(find, mongo.pinArgs), group);
     expect(Object.keys(tool.inputSchema.properties ?? {})).toEqual(["profile", "collection"]);
     expect(tool.inputSchema.required).toEqual(["profile", "collection"]);
-    expect(tool.inputSchema.properties?.profile).toMatchObject({ enum: ["main", "bp"], description: "Which mongo profile to use\n- main: ads, prod" });
+    expect(tool.inputSchema.properties?.profile).toMatchObject({ enum: ["alpha", "beta"], description: "Which mongo profile to use\n- alpha: orders, prod" });
   });
 });
 
@@ -73,12 +73,12 @@ describe("routeProfile", () => {
   const { group } = expandProfiles("mongo", mongo, profiles);
 
   test("routes by `profile` and strips it", () => {
-    expect(routeProfile(group, { profile: "bp", collection: "ads" })).toEqual({ member: "mongo.bp", args: { collection: "ads" } });
+    expect(routeProfile(group, { profile: "beta", collection: "orders" })).toEqual({ member: "mongo.beta", args: { collection: "orders" } });
   });
 
   test("refuses a missing or unknown profile", () => {
-    expect(() => routeProfile(group, { collection: "ads" })).toThrow(/one of your mongo profiles/);
-    expect(() => routeProfile(group, { profile: "prod" })).not.toThrow(/main|bp/);
+    expect(() => routeProfile(group, { collection: "orders" })).toThrow(/one of your mongo profiles/);
+    expect(() => routeProfile(group, { profile: "prod" })).not.toThrow(/alpha|beta/);
   });
 });
 
@@ -98,7 +98,7 @@ describe("Aggregator profile groups", () => {
     return { agg, calls };
   }
 
-  const both = { grants: ["main", "bp"] };
+  const both = { grants: ["alpha", "beta"] };
 
   test("lists the group once, never its members", () => {
     const { agg } = aggregatorWithGroup();
@@ -112,18 +112,18 @@ describe("Aggregator profile groups", () => {
     const { agg } = aggregatorWithGroup();
     expect(agg.listTools()).toEqual([]);
     expect(agg.isCallable("mongo__find")).toBe(false);
-    const [tool] = agg.listTools({ grants: ["bp"] });
-    expect(tool.inputSchema.properties?.profile).toMatchObject({ enum: ["bp"] });
+    const [tool] = agg.listTools({ grants: ["beta"] });
+    expect(tool.inputSchema.properties?.profile).toMatchObject({ enum: ["beta"] });
     expect(tool).toMatchObject({ upstreamName: "mongo", originalName: "find" });
-    expect(agg.isCallable("mongo__find", { grants: ["bp"] })).toBe(true);
-    expect(agg.listTools(both)[0].inputSchema.properties?.profile).toMatchObject({ enum: ["main", "bp"] });
+    expect(agg.isCallable("mongo__find", { grants: ["beta"] })).toBe(true);
+    expect(agg.listTools(both)[0].inputSchema.properties?.profile).toMatchObject({ enum: ["alpha", "beta"] });
   });
 
   test("the group's note reaches only a client holding one of its profiles", () => {
     const { agg } = aggregatorWithGroup();
     const group = (agg as unknown as { groups: Map<string, { config: ServerConfig }> }).groups.get("mongo")!;
     group.config = { ...group.config, note: "Read only." };
-    expect(agg.instructions({ grants: ["bp"] })).toBe("mongo: Read only.");
+    expect(agg.instructions({ grants: ["beta"] })).toBe("mongo: Read only.");
     expect(agg.instructions()).toBeUndefined();
   });
 
@@ -135,8 +135,8 @@ describe("Aggregator profile groups", () => {
 
   test("routes a call to its member with the pinned args, which the client can't override", async () => {
     const { agg, calls } = aggregatorWithGroup();
-    await agg.callTool("mongo__find", { profile: "bp", collection: "ads", connectionId: "evil" });
-    expect(calls).toEqual([{ member: "mongo.bp", call: { name: "find", arguments: { collection: "ads", connectionId: "preconfigured" } } }]);
+    await agg.callTool("mongo__find", { profile: "beta", collection: "orders", connectionId: "evil" });
+    expect(calls).toEqual([{ member: "mongo.beta", call: { name: "find", arguments: { collection: "orders", connectionId: "preconfigured" } } }]);
   });
 
   test("a member can't be called by its own name", async () => {
@@ -145,20 +145,20 @@ describe("Aggregator profile groups", () => {
   });
 
   test("a granted profile is held by every client, alongside the ones it asks for", () => {
-    const { agg } = aggregatorWithGroup([find], { ...profiles, main: { ...profiles.main, granted: true } });
-    expect(agg.listTools()[0].inputSchema.properties?.profile).toMatchObject({ enum: ["main"] });
+    const { agg } = aggregatorWithGroup([find], { ...profiles, alpha: { ...profiles.alpha, granted: true } });
+    expect(agg.listTools()[0].inputSchema.properties?.profile).toMatchObject({ enum: ["alpha"] });
     expect(agg.isCallable("mongo__find")).toBe(true);
-    expect(agg.lockingGrant({ name: "mongo__find", args: { profile: "main" } })).toBeUndefined();
-    expect(agg.lockingGrant({ name: "mongo__find", args: { profile: "bp" } })).toBe("bp");
-    expect(agg.listTools({ grants: ["bp"] })[0].inputSchema.properties?.profile).toMatchObject({ enum: ["main", "bp"] });
+    expect(agg.lockingGrant({ name: "mongo__find", args: { profile: "alpha" } })).toBeUndefined();
+    expect(agg.lockingGrant({ name: "mongo__find", args: { profile: "beta" } })).toBe("beta");
+    expect(agg.listTools({ grants: ["beta"] })[0].inputSchema.properties?.profile).toMatchObject({ enum: ["alpha", "beta"] });
   });
 
   test("an unheld profile refuses the call, naming its grant, whatever the tool name", () => {
     const { agg } = aggregatorWithGroup();
     for (const name of ["mongo__find", "mongo__db/find"]) {
-      const call = { name, args: { profile: "bp" } };
-      expect(agg.lockingGrant({ ...call, clientFilter: { grants: ["main"] } })).toBe("bp");
-      expect(agg.lockingGrant({ ...call, clientFilter: { grants: ["bp"] } })).toBeUndefined();
+      const call = { name, args: { profile: "beta" } };
+      expect(agg.lockingGrant({ ...call, clientFilter: { grants: ["alpha"] } })).toBe("beta");
+      expect(agg.lockingGrant({ ...call, clientFilter: { grants: ["beta"] } })).toBeUndefined();
     }
   });
 });

@@ -33,27 +33,27 @@ describe("lockedPatterns", () => {
   });
 
   test("argument rules hide nothing", () => {
-    expect(lockedPatterns({ main: [{ tool: "mongo__*", args: { db: "main" } }] }, new Set())).toEqual([]);
+    expect(lockedPatterns({ alpha: [{ tool: "mongo__*", args: { db: "alpha" } }] }, new Set())).toEqual([]);
   });
 });
 
 describe("lockingGrant", () => {
-  const grants = { main: [{ tool: "mongo__*", args: { db: "main" } }], bp: [{ tool: "mongo__*", args: { db: "bp" } }] };
+  const grants = { alpha: [{ tool: "mongo__*", args: { db: "alpha" } }], beta: [{ tool: "mongo__*", args: { db: "beta" } }] };
   const call = (args: Record<string, unknown>) => ({ name: "mongo__find", args });
 
   test("names the unheld grant whose rule matches every arg", () => {
-    expect(lockingGrant(grants, new Set(), call({ db: "main", collection: "x" }))).toBe("main");
-    expect(lockingGrant(grants, new Set(["main"]), call({ db: "main" }))).toBeUndefined();
-    expect(lockingGrant(grants, new Set(["main"]), call({ db: "bp" }))).toBe("bp");
+    expect(lockingGrant(grants, new Set(), call({ db: "alpha", collection: "x" }))).toBe("alpha");
+    expect(lockingGrant(grants, new Set(["alpha"]), call({ db: "alpha" }))).toBeUndefined();
+    expect(lockingGrant(grants, new Set(["alpha"]), call({ db: "beta" }))).toBe("beta");
   });
 
   test("a call no rule matches is open", () => {
     expect(lockingGrant(grants, new Set(), call({ db: "other" }))).toBeUndefined();
-    expect(lockingGrant(grants, new Set(), { name: "slack__send", args: { db: "main" } })).toBeUndefined();
+    expect(lockingGrant(grants, new Set(), { name: "slack__send", args: { db: "alpha" } })).toBeUndefined();
   });
 
   test("a `!` glob is literal, never inverting a lock", () => {
-    expect(lockingGrant({ x: [{ tool: "!mongo__find", args: { db: "main" } }] }, new Set(), call({ db: "main" }))).toBeUndefined();
+    expect(lockingGrant({ x: [{ tool: "!mongo__find", args: { db: "alpha" } }] }, new Set(), call({ db: "alpha" }))).toBeUndefined();
   });
 });
 
@@ -81,21 +81,21 @@ describe("config grants", () => {
 
   test("accepts argument rules; rejects ones that would lock nothing", () => {
     const file = join(dir, "arg-grants.json");
-    const good = { main: ["x__*", { tool: "mongo__*", args: { db: "main" } }] };
+    const good = { alpha: ["x__*", { tool: "mongo__*", args: { db: "alpha" } }] };
     writeFileSync(file, JSON.stringify({ mcpServers: {}, grants: good }));
     expect(loadRawConfig(file).grants).toEqual(good);
     for (const rule of [{ tool: "mongo__*", args: {} }, { tool: "", args: { db: "a" } }, { tool: "m", args: { db: 1 } }, { tool: "m" }]) {
-      writeFileSync(file, JSON.stringify({ mcpServers: {}, grants: { main: [rule] } }));
+      writeFileSync(file, JSON.stringify({ mcpServers: {}, grants: { alpha: [rule] } }));
       expect(() => loadRawConfig(file)).toThrow(/grants/);
     }
   });
 
   test("a profile grant becomes a profile of its server", () => {
     const file = join(dir, "profile-grants.json");
-    const grants = { main: { server: "mongo", vars: { uri: "$(pw get main)" }, description: "ads" }, bp: { server: "mongo", granted: true }, ops: ["x__*"] };
+    const grants = { alpha: { server: "mongo", vars: { uri: "$(pass show alpha)" }, description: "orders" }, beta: { server: "mongo", granted: true }, ops: ["x__*"] };
     writeFileSync(file, JSON.stringify({ mcpServers: { mongo: { command: "m" } }, grants }));
     const config = loadConfig(file);
-    expect(config.profiles).toEqual({ mongo: { main: { vars: { uri: "$(pw get main)" }, description: "ads" }, bp: { vars: {}, granted: true } } });
+    expect(config.profiles).toEqual({ mongo: { alpha: { vars: { uri: "$(pass show alpha)" }, description: "orders" }, beta: { vars: {}, granted: true } } });
     expect(config.grants).toEqual({ ops: ["x__*"] });
   });
 

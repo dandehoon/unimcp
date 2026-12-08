@@ -73,6 +73,8 @@ const NOT_DELIVERED = ["econnrefused", "unable to connect", "not connected", "se
 
 /** The server never ran the request — refused, or rejected for a session it no longer knows — so sending it again can't run it twice. */
 export function wasNotDelivered(err: unknown): boolean {
+  // A JSON-RPC error is the server's answer, whatever its text says (a tool's own "ECONNREFUSED", say).
+  if (err instanceof ProtocolError) return false;
   // Node's fetch hides the socket error in `cause`, behind a bare "fetch failed".
   const msg = `${String(err)} ${String((err as { cause?: unknown } | null)?.cause ?? "")}`.toLowerCase();
   return NOT_DELIVERED.some((p) => msg.includes(p));
