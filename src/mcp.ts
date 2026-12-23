@@ -1,6 +1,7 @@
 import { loadRawConfig } from "./config.js";
 import type { Config, ServerConfig } from "./config.js";
-import { log, parseKvPairs, writeFileSafe, toJson, RESERVED_SERVER_NAME } from "./utils.js";
+import { addMember, removeMember } from "./jsonc-edit.js";
+import { log, parseKvPairs, readFileSafe, writeFileSafe, RESERVED_SERVER_NAME } from "./utils.js";
 import { formatServer, formatListLine } from "./mcp-format.js";
 
 export type AddOpts = {
@@ -45,7 +46,7 @@ export function cmdAdd(name: string, opts: AddOpts, configPath: string): void {
   guardNotExists(name, config);
 
   const srv = opts.type === "http" ? buildHttpServer(opts) : buildStdioServer(opts);
-  persistServer({ name, srv, config, configPath });
+  persistServer(name, srv, configPath);
 }
 
 export function cmdAddJson(name: string, jsonStr: string, configPath: string): void {
@@ -55,7 +56,7 @@ export function cmdAddJson(name: string, jsonStr: string, configPath: string): v
   const config = readConfig(configPath);
   guardNotExists(name, config);
 
-  persistServer({ name, srv: parseServerJson(jsonStr), config, configPath });
+  persistServer(name, parseServerJson(jsonStr), configPath);
 }
 
 export function cmdRemove(name: string, configPath: string): void {
@@ -64,8 +65,7 @@ export function cmdRemove(name: string, configPath: string): void {
   const config = readConfig(configPath);
   requireServer(name, config);
 
-  delete config.mcpServers[name];
-  writeConfig(configPath, config);
+  editConfig(configPath, (raw) => removeMember(raw, { section: "mcpServers", name }));
   log(`[mcp] removed '${name}'`);
 }
 
@@ -116,16 +116,14 @@ function readConfig(configPath: string): Config {
   }
 }
 
-function writeConfig(configPath: string, config: Config): void {
-  writeFileSafe(configPath, toJson(config));
+/** Edits the file's own text: a loaded `Config` is reshaped (grants split into profiles), so saving one loses data. */
+function editConfig(configPath: string, change: (raw: string) => string): void {
+  writeFileSafe(configPath, change(readFileSafe(configPath) ?? "{}\n"));
 }
 
-type PersistOpts = { name: string; srv: ServerConfig; config: Config; configPath: string };
-
-function persistServer(opts: PersistOpts): void {
-  opts.config.mcpServers[opts.name] = opts.srv;
-  writeConfig(opts.configPath, opts.config);
-  log(`[mcp] added '${opts.name}'`);
+function persistServer(name: string, srv: ServerConfig, configPath: string): void {
+  editConfig(configPath, (raw) => addMember(raw, { section: "mcpServers", name }, srv));
+  log(`[mcp] added '${name}'`);
 }
 
 function parseServerJson(jsonStr: string): ServerConfig {

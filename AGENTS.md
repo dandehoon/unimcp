@@ -36,6 +36,7 @@ src/
   stop.ts         # `stop <id>` (ID prefix), `shutdown` (all), `restart` (ID prefix, current context, or --all)
   completion.ts   # `completion` command — zsh script generated from the commander tree
   mcp.ts          # `list` / `get` / `add` / `add-json` / `remove` server CRUD
+  jsonc-edit.ts   # Adds or removes one member in a JSONC file's text, leaving the rest as written
   mcp-format.ts   # CLI pretty-printer for server entries
   utils.ts        # Shared utilities (log, writeFileSafe, tryUnlink, identity constants, glob splitters)
 bin/
