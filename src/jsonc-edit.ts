@@ -10,6 +10,14 @@ export function addMember(raw: string, path: string[], value: unknown): string {
 
 /** Removes the member at `path`, with a `//` comment on its last line; everything else stays as written. */
 export function removeMember(raw: string, path: string[]): string {
+  const next = removeLast(raw, path);
+  // A duplicate key left behind would take effect in place of the one removed.
+  return next === raw ? raw : removeMember(next, path);
+}
+
+// --- helpers ---
+
+function removeLast(raw: string, path: string[]): string {
   const shape = shapeOf(raw);
   const { open, depth } = descend(raw, path);
   if (depth < path.length - 1) return raw;
@@ -26,8 +34,6 @@ export function removeMember(raw: string, path: string[]): string {
   const before = orphan === -1 ? raw.slice(0, cut.start) : raw.slice(0, orphan) + raw.slice(orphan + 1, cut.start);
   return before + raw.slice(cut.end);
 }
-
-// --- helpers ---
 
 /** `raw` at the same offsets with comments blanked and string contents masked, so every bracket and comma left is structure. */
 function shapeOf(raw: string): string {

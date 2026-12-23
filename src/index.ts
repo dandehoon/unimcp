@@ -117,7 +117,8 @@ program
   .addHelpText("after", ADD_EXAMPLES)
   .showHelpAfterError(ADD_EXAMPLES.trim())
   .action((name: string, commandOrUrl: string, args: string[], opts: AddOpts, cmd) => {
-    cmdAdd({ name, target: { commandOrUrl, args }, opts }, resolveConfigPath(globalOpts(cmd).mcpFile));
+    const words = process.argv.slice(process.argv.indexOf("add", 2) + 1);
+    cmdAdd({ name, target: { commandOrUrl, args, words }, opts }, resolveConfigPath(globalOpts(cmd).mcpFile));
   });
 
 program

@@ -8,24 +8,34 @@ export type AddOpts = {
   callbackPort?: string;
 };
 
-/** What to run or connect to, as given on the command line. */
-export type AddTarget = { commandOrUrl: string; args: string[] };
+/** What to run or connect to; `words` is everything typed after `add`. */
+export type AddTarget = { commandOrUrl: string; args: string[]; words: string[] };
 
-/** The config entry for `unimcp add`: an http(s) URL is an http server, anything else a stdio command. */
+/**
+ * The config entry for `unimcp add`: an http(s) URL is an http server, anything else a stdio command.
+ * Errors leave out the values given, which may be secrets.
+ */
 export function buildServer(target: AddTarget, opts: AddOpts): ServerConfig {
   const isUrl = /^https?:\/\//i.test(target.commandOrUrl);
+  const startsWithRef = target.commandOrUrl.startsWith("${");
+  if (startsWithRef && !opts.transport) throw new Error("a ${VAR} at the start can be a URL or a command — add -t http or -t stdio");
   const transport = opts.transport ?? (isUrl ? "http" : "stdio");
   if (transport === "stdio") return buildStdioServer(target, opts);
   if (transport !== "http" && transport !== "sse") throw new Error(`unknown transport '${transport}' — use stdio, http or sse`);
-  if (!isUrl) throw new Error(`an ${transport} server needs an http(s) URL, got '${target.commandOrUrl}'`);
+  if (!isUrl && !startsWithRef) throw new Error(`an ${transport} server needs an http(s) URL`);
   return buildRemoteServer(transport, target, opts);
 }
 
 // --- helpers ---
 
-function buildStdioServer({ commandOrUrl, args }: AddTarget, opts: AddOpts): ServerConfig {
+function buildStdioServer(target: AddTarget, opts: AddOpts): ServerConfig {
+  const { commandOrUrl, args } = target;
+  if (!commandOrUrl) throw new Error("the command is empty");
   if (opts.header.length || opts.clientId || opts.callbackPort) {
     throw new Error("--header, --client-id and --callback-port are for a URL; a command takes --env");
+  }
+  if (mixesOptions(target)) {
+    throw new Error("put -- right before the command, after unimcp's own options, and repeat -e for each variable: unimcp add <name> -e A=1 -e B=2 -- <command> [args...]");
   }
   return {
     command: commandOrUrl,
@@ -34,8 +44,15 @@ function buildStdioServer({ commandOrUrl, args }: AddTarget, opts: AddOpts): Ser
   };
 }
 
+/** Whether options were given and the command isn't what follows `--`: one meant for the command may have been read as ours. */
+function mixesOptions({ args, words }: AddTarget): boolean {
+  const separator = words.indexOf("--");
+  const before = separator === -1 ? words : words.slice(0, separator);
+  return before.some((w) => w.startsWith("-")) && words.length - before.length - 1 !== args.length + 1;
+}
+
 function buildRemoteServer(type: "http" | "sse", { commandOrUrl, args }: AddTarget, opts: AddOpts): ServerConfig {
-  if (args.length) throw new Error(`a URL takes no arguments, got '${args.join(" ")}'`);
+  if (args.length) throw new Error("a URL takes no arguments — quote a header that has spaces: -H 'Key: value'");
   if (opts.env.length) throw new Error("--env is for a command; a URL takes --header");
   const oauth = buildOAuth(opts);
   return {
@@ -55,7 +72,6 @@ function buildOAuth({ clientId, callbackPort }: AddOpts): OAuthConfig | undefine
   return { ...(clientId !== undefined && { clientId }), ...(port !== undefined && { callbackPort: port }) };
 }
 
-// The errors name the flag and not the value, which may be a secret.
 function parseEnv(pair: string): [string, string] {
   const eq = pair.indexOf("=");
   if (eq < 1) throw new Error("--env must be KEY=value");

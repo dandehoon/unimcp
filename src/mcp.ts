@@ -1,9 +1,9 @@
-import { loadRawConfig } from "./config.js";
+import { expandEnvRefs, loadRawConfig } from "./config.js";
 import type { Config, ServerConfig } from "./config.js";
 import { addMember, removeMember } from "./jsonc-edit.js";
 import { buildServer } from "./server-args.js";
 import type { AddOpts, AddTarget } from "./server-args.js";
-import { log, readFileSafe, writeFileSafe, RESERVED_SERVER_NAME } from "./utils.js";
+import { isPlainObject, log, parseJsonc, readFileSafe, writeFileSafe, RESERVED_SERVER_NAME } from "./utils.js";
 import { formatServer, formatListLine } from "./mcp-format.js";
 
 // --- subcommands ---
@@ -38,7 +38,7 @@ export function cmdAdd({ name, target, opts }: AddRequest, configPath: string): 
   requireArg(name, "add requires a server name");
   guardNotExists(name, readConfig(configPath));
 
-  persistServer(name, buildServer(target, opts), configPath);
+  persistServer(name, parseTarget(target, opts), configPath);
 }
 
 export function cmdAddJson(name: string, jsonStr: string, configPath: string): void {
@@ -61,10 +61,18 @@ export function cmdRemove(name: string, configPath: string): void {
   log(`[mcp] removed '${name}'`);
 }
 
-/** Marks a server as OAuth, so the daemon connects it with the tokens a sign-in stored. */
+/** Marks a server, named as `loadConfig` does, as OAuth, so the daemon connects it with the tokens a sign-in stored. */
 export function markOAuth(name: string, configPath: string): void {
-  editConfig(configPath, (raw) => addMember(raw, ["mcpServers", name, "auth"], "oauth"));
-  log(`[mcp] marked '${name}' as "auth": "oauth"`);
+  // The file is read again because it may have changed while the browser was open.
+  const servers = Object.entries(readConfig(configPath).mcpServers);
+  const [key, srv] = servers.findLast(([k]) => expandEnvRefs(k) === name) ?? [];
+  if (!key || !srv || !("url" in srv)) {
+    log(`[mcp] '${name}' is no longer a URL server in ${configPath}, so it wasn't marked as OAuth`);
+    return;
+  }
+  const path = ["mcpServers", key, "auth"];
+  editConfig(configPath, (raw) => addMember(removeMember(raw, path), path, "oauth"));
+  log(`[mcp] marked '${key}' as "auth": "oauth"`);
 }
 
 // --- helpers ---
@@ -100,12 +108,22 @@ function readConfig(configPath: string): Config {
 
 /** Edits the file's own text: a loaded `Config` is reshaped (grants split into profiles), so saving one loses data. */
 function editConfig(configPath: string, change: (raw: string) => string): void {
-  writeFileSafe(configPath, change(readFileSafe(configPath) ?? "{}\n"));
+  const raw = readFileSafe(configPath) ?? "{}\n";
+  if (!isPlainObject(parseJsonc(raw))) die(`config must be a JSON object: ${configPath}`);
+  writeFileSafe(configPath, change(raw));
 }
 
 function persistServer(name: string, srv: ServerConfig, configPath: string): void {
   editConfig(configPath, (raw) => addMember(raw, ["mcpServers", name], srv));
   log(`[mcp] added '${name}'`);
+}
+
+function parseTarget(target: AddTarget, opts: AddOpts): ServerConfig {
+  try {
+    return buildServer(target, opts);
+  } catch (err: unknown) {
+    die((err as Error).message);
+  }
 }
 
 function parseServerJson(jsonStr: string): ServerConfig {

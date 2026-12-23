@@ -37,7 +37,7 @@ describe("add, add-json, remove", () => {
   test("keep profile grants, comments and formatting", () => {
     const before = loadRawConfig(file);
 
-    cmdAdd({ name: "a", target: { commandOrUrl: "a-mcp", args: [] }, opts: { env: [], header: [] } }, file);
+    cmdAdd({ name: "a", target: { commandOrUrl: "a-mcp", args: [], words: ["a", "a-mcp"] }, opts: { env: [], header: [] } }, file);
     expectOnlyServersChanged(["db", "docs", "a"]);
     cmdAddJson("b", '{ "command": "b-mcp", "args": ["-y"] }', file);
     expectOnlyServersChanged(["db", "docs", "a", "b"]);
@@ -52,6 +52,23 @@ describe("add, add-json, remove", () => {
   test("markOAuth touches only its server", () => {
     markOAuth("docs", file);
     expect(readFileSync(file, "utf-8")).toBe(CONFIG.replace('/mcp" }', '/mcp", "auth": "oauth" }'));
+  });
+
+  test("markOAuth finds a name written with ${VAR}, and replaces another auth value", () => {
+    writeFileSync(file, '{"mcpServers": {"d-${UNIMCP_T}": {"url": "u", "auth": ""}}}');
+    process.env.UNIMCP_T = "x";
+    try {
+      markOAuth("d-x", file);
+    } finally {
+      delete process.env.UNIMCP_T;
+    }
+    expect(readFileSync(file, "utf-8")).toBe('{"mcpServers": {"d-${UNIMCP_T}": {"url": "u", "auth": "oauth" }}}');
+  });
+
+  test("markOAuth leaves the file alone when the server is gone or runs a command", () => {
+    markOAuth("gone", file);
+    markOAuth("db", file);
+    expect(readFileSync(file, "utf-8")).toBe(CONFIG);
   });
 
   test("add creates a missing file", () => {
@@ -83,6 +100,7 @@ describe("jsonc-edit", () => {
     ['{\n  "s": {\n    "a": 1, // a\n    "n": 2 // n\n  }\n}', '{\n  "s": {\n    "a": 1 // a\n  }\n}'],
     ['{\n  "s": {\n    "n": 2, // n\n    "a": 1,\n  }\n}', '{\n  "s": {\n    "a": 1,\n  }\n}'],
     ['{"s": {"a": 1}}', '{"s": {"a": 1}}'],
+    ['{"s": {"n": 1, "a": 2, "n": 3}}', '{"s": {"a": 2 }}'],
   ])("removes from %j", (raw, expected) => {
     expect(removeMember(raw, at("n"))).toBe(expected);
   });

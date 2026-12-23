@@ -47,6 +47,11 @@ export function findServer(config: Config, name: string): ServerConfig | undefin
   return fillVars(srv, profiles[profile].vars, profile);
 }
 
+/** The server whose config entry a name from `findServer` comes from: a member's is its server's. */
+export function owningServer(config: Config, name: string): string {
+  return config.mcpServers[name] ? name : name.slice(0, name.lastIndexOf("."));
+}
+
 /** Whether a tool already takes an argument named like the selector, which would shadow it. */
 export const takesProfileArg = (tool: Tool): boolean => Object.hasOwn(tool.inputSchema.properties ?? {}, PROFILE_ARG);
 

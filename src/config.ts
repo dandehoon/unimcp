@@ -204,6 +204,9 @@ export function loadConfig(filePath: string): Config {
   return { mcpServers, grants: raw.grants, profiles, expandedValues: [...expanded] };
 }
 
+/** `${VAR}` references expanded, an unset one to nothing. */
+export const expandEnvRefs = (text: string): string => resolveEnvRefs(text).resolved;
+
 /** Names of `${VAR}` references in a server config that are unset or empty. */
 export function missingEnvVars(srv: ServerConfig): string[] {
   return resolveEnvRefs(srv).missing;

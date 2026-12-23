@@ -1,7 +1,7 @@
 import { loadConfig, isOAuthServer } from "./config.js";
 import type { OAuthServer } from "./config.js";
 import { markOAuth } from "./mcp.js";
-import { findServer } from "./profiles.js";
+import { findServer, owningServer } from "./profiles.js";
 import { FileOAuthProvider, assertAuthorizationUrl } from "./oauth.js";
 import { beginAuthorization, listenForCallback } from "./auth-callback.js";
 import { hasLocalBrowser, openUrl } from "./browser.js";
@@ -54,7 +54,7 @@ export async function runAuth(opts: AuthOptions): Promise<void> {
     callback.close(isDone);
   }
   // A profile (`<server>.<profile>`) is signed in to by itself, but configured by its server's entry.
-  if (!isOAuthServer(resolved)) markOAuth(config.mcpServers[name] ? name : name.slice(0, name.lastIndexOf(".")), configPath);
+  if (!isOAuthServer(resolved)) markOAuth(owningServer(config, name), configPath);
   log(`[auth] '${name}' authorized — running daemons connect it; reconnect your MCP client to see its tools`);
 }
 
