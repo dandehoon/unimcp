@@ -1,4 +1,6 @@
 import { loadConfig, isOAuthServer } from "./config.js";
+import type { OAuthServer } from "./config.js";
+import { markOAuth } from "./mcp.js";
 import { findServer } from "./profiles.js";
 import { FileOAuthProvider, assertAuthorizationUrl } from "./oauth.js";
 import { beginAuthorization, listenForCallback } from "./auth-callback.js";
@@ -15,13 +17,18 @@ export type AuthOptions = {
   allowHttp?: boolean;
 };
 
-/** `unimcp auth <name>` — runs the browser OAuth flow and stores tokens for the daemon to use. */
+/**
+ * `unimcp auth <name>` — runs the browser OAuth flow and stores tokens for the daemon to use. A URL
+ * server not yet configured for OAuth is marked so once the sign-in succeeds.
+ */
 export async function runAuth(opts: AuthOptions): Promise<void> {
   const { name, configPath } = opts;
-  const found = findServer(loadConfig(configPath), name);
+  const config = loadConfig(configPath);
+  const found = findServer(config, name);
   if (!found) throw new Error(`Server '${name}' not found (or skipped) in ${configPath} — a server with profiles is authorized per profile: <server>.<profile>`);
-  const srv = await substituteCommands(found);
-  if (!isOAuthServer(srv)) throw new Error(`Server '${name}' is not configured with "auth": "oauth"`);
+  const resolved = await substituteCommands(found);
+  if (!("url" in resolved)) throw new Error(`Server '${name}' runs a command — only a server with a url can be signed in to`);
+  const srv: OAuthServer = { ...resolved, auth: "oauth" };
 
   const useBrowser = opts.useBrowser ?? hasLocalBrowser(process.env);
   const paste = process.stdin.isTTY ? process.stdin : undefined;
@@ -46,6 +53,8 @@ export async function runAuth(opts: AuthOptions): Promise<void> {
   } finally {
     callback.close(isDone);
   }
+  // A profile (`<server>.<profile>`) is signed in to by itself, but configured by its server's entry.
+  if (!isOAuthServer(resolved)) markOAuth(config.mcpServers[name] ? name : name.slice(0, name.lastIndexOf(".")), configPath);
   log(`[auth] '${name}' authorized — running daemons connect it; reconnect your MCP client to see its tools`);
 }
 

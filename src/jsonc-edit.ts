@@ -1,25 +1,20 @@
 type Member = { key: string; start: number; valueStart: number; end: number };
 type ObjectSpan = { members: Member[]; close: number };
 
-export type MemberPath = { section: string; name: string };
-
-/** Adds `section.name` to a JSONC object's text; everything already there, comments included, stays as written. */
-export function addMember(raw: string, { section, name }: MemberPath, value: unknown): string {
-  const shape = shapeOf(raw);
-  const root = shape.indexOf("{");
-  const parent = findSection(raw, shape, section);
-  return parent
-    ? insertMember(raw, parent.valueStart, { [name]: value })
-    : insertMember(raw, root, { [section]: { [name]: value } });
+/** Adds the member at `path` to a JSONC object's text; everything already there, comments included, stays as written. */
+export function addMember(raw: string, path: string[], value: unknown): string {
+  const { open, depth } = descend(raw, path);
+  const missing = path.slice(depth + 1).reduceRight<unknown>((inner, key) => ({ [key]: inner }), value);
+  return insertMember(raw, open, [path[depth]!, missing]);
 }
 
-/** Removes `section.name`, with a `//` comment on its last line; everything else stays as written. */
-export function removeMember(raw: string, { section, name }: MemberPath): string {
+/** Removes the member at `path`, with a `//` comment on its last line; everything else stays as written. */
+export function removeMember(raw: string, path: string[]): string {
   const shape = shapeOf(raw);
-  const parent = findSection(raw, shape, section);
-  if (!parent) return raw;
-  const { members } = readObject(raw, shape, parent.valueStart);
-  const index = members.findLastIndex((m) => m.key === name);
+  const { open, depth } = descend(raw, path);
+  if (depth < path.length - 1) return raw;
+  const { members } = readObject(raw, shape, open);
+  const index = members.findLastIndex((m) => m.key === path[depth]);
   const member = members[index];
   if (!member) return raw;
 
@@ -40,8 +35,17 @@ function shapeOf(raw: string): string {
     m[0] === '"' ? `"${"_".repeat(m.length - 2)}"` : m.replace(/[^\n]/g, " "));
 }
 
-function findSection(raw: string, shape: string, section: string): Member | undefined {
-  return readObject(raw, shape, shape.indexOf("{")).members.findLast((m) => m.key === section);
+/** The deepest object on the way to `path`'s last key that exists: where it opens, and how many keys lead to it. */
+function descend(raw: string, path: string[]): { open: number; depth: number } {
+  const shape = shapeOf(raw);
+  let open = shape.indexOf("{");
+  let depth = 0;
+  for (; depth < path.length - 1; depth++) {
+    const child = readObject(raw, shape, open).members.findLast((m) => m.key === path[depth]);
+    if (!child) break;
+    open = child.valueStart;
+  }
+  return { open, depth };
 }
 
 /** The members of the object opening at `open`; the text must already have parsed. */
@@ -70,21 +74,23 @@ function valueEnd(shape: string, start: number): number {
   return start + shape.slice(start, i).trimEnd().length;
 }
 
-function insertMember(raw: string, open: number, member: Record<string, unknown>): string {
+function insertMember(raw: string, open: number, [key, value]: [string, unknown]): string {
   const shape = shapeOf(raw);
   const { members, close } = readObject(raw, shape, open);
+  const contentEnd = raw.slice(0, close).trimEnd().length;
+  const last = members.at(-1);
+  const comma = last && commaAfter(shape, last.end) === -1 ? "," : "";
+  const head = raw.slice(0, last?.end ?? contentEnd) + comma + raw.slice(last?.end ?? contentEnd, contentEnd);
+  if (last && !raw.slice(open, close).includes("\n")) {
+    return `${head} ${JSON.stringify(key)}: ${JSON.stringify(value)}${raw.slice(contentEnd)}`;
+  }
+
   const unit = /^[ \t]+(?=")/m.exec(shape)?.[0] ?? "  ";
   const outer = indentAt(raw, open);
   // The member as JSON.stringify lays it out inside an object, minus that object's braces.
-  const body = JSON.stringify(member, null, unit).slice(1, -2).replaceAll("\n", "\n" + outer);
-
-  const last = members.at(-1);
-  const contentEnd = raw.slice(0, close).trimEnd().length;
+  const body = JSON.stringify({ [key]: value }, null, unit).slice(1, -2).replaceAll("\n", "\n" + outer);
   const closing = raw.slice(contentEnd, close);
-  const comma = last && commaAfter(shape, last.end) === -1 ? "," : "";
-  const splitAt = last ? last.end : contentEnd;
-  return raw.slice(0, splitAt) + comma + raw.slice(splitAt, contentEnd) + body
-    + (closing.includes("\n") ? closing : "\n" + outer) + raw.slice(close);
+  return head + body + (closing.includes("\n") ? closing : "\n" + outer) + raw.slice(close);
 }
 
 /** Widens a cut that covers whole lines to take the line break before it and a trailing `//` comment. */

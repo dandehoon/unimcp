@@ -36,6 +36,7 @@ src/
   stop.ts         # `stop <id>` (ID prefix), `shutdown` (all), `restart` (ID prefix, current context, or --all)
   completion.ts   # `completion` command — zsh script generated from the commander tree
   mcp.ts          # `list` / `get` / `add` / `add-json` / `remove` server CRUD
+  server-args.ts  # `add` command line → server entry (a URL is http, anything else stdio)
   jsonc-edit.ts   # Adds or removes one member in a JSONC file's text, leaving the rest as written
   mcp-format.ts   # CLI pretty-printer for server entries
   utils.ts        # Shared utilities (log, writeFileSafe, tryUnlink, identity constants, glob splitters)
@@ -306,7 +307,7 @@ PROFILE_ARG      = "profile"                            (profiles.ts)
 ### OAuth servers
 
 - An HTTP/SSE server with `"auth": "oauth"` or an `oauth` block (`clientId`, `clientSecret`, `scopes`, `callbackPort`, `openBrowser`; default port 4849) gets a `FileOAuthProvider`. A `url` without `type` is HTTP.
-- `unimcp auth <name>` runs the browser flow and writes tokens (over SSH, on Linux with no display, or with `--no-browser` it prints the URL, `--browser` forces it open, `--allow-http` accepts an `http:` authorization URL for testing (otherwise https only); on a TTY stdin the redirect URL may be pasted either way). Without tokens the daemon's connect fails with `AuthRequiredError` (no retry loop; a connected server whose tokens expire beyond refresh counts as down too) and connects when it sees the token file change (`retryIfDown`). Refresh is the SDK's, on 401.
+- `unimcp auth <name>` (alias `login`) runs the browser flow and writes tokens, then adds `"auth": "oauth"` to a `url` server configured without it (over SSH, on Linux with no display, or with `--no-browser` it prints the URL, `--browser` forces it open, `--allow-http` accepts an `http:` authorization URL for testing (otherwise https only); on a TTY stdin the redirect URL may be pasted either way). Without tokens the daemon's connect fails with `AuthRequiredError` (no retry loop; a connected server whose tokens expire beyond refresh counts as down too) and connects when it sees the token file change (`retryIfDown`). Refresh is the SDK's, on 401.
 - Sign-in from the agent (`sign-in.ts`): a server failed with `AuthRequiredError` is `needsAuth`. `unimcp__refresh` naming it, or a call to it, starts a sign-in in the daemon and returns a `http://localhost:<callbackPort>/start?k=…` link; with `oauth.openBrowser: true` the daemon also opens it. The link redirects to the consent page and sets a cookie the callback requires, so a consent URL leaked through an agent can't bind someone else's account (login CSRF). Discovery gets 10 s; the listener waits 5 min, and the daemon doesn't idle out meanwhile. One sign-in per callback port at a time (the redirect names no server); a second gets an error naming the first, and `unimcp auth` on that port is told the daemon holds it. A config reload that changes the server's `url` replaces its waiting sign-in. Over SSH the daemon starts none (the redirect can't reach it): `unimcp auth` there, with its paste path
 - An authorization URL must be https, or http when the server's own `url` is http or `unimcp auth --allow-http` is given (`assertAuthorizationUrl`)
 - No `clientId` → dynamic client registration; servers without DCR (e.g. Slack) need `clientId`/`clientSecret`.

@@ -12,10 +12,11 @@ const EXISTING_SERVER_COMMANDS = new Set(["get", "remove", "auth"]);
  * through `eval "$(unimcp completion)"`.
  */
 export function zshCompletion(program: Command): string {
-  const commands = program.commands.map((c) => `    ${quote(`${c.name()}:${c.description().replaceAll(":", "\\:")}`)}`);
+  const commands = program.commands.flatMap((c) =>
+    [c.name(), ...c.aliases()].map((name) => `    ${quote(`${name}:${c.description().replaceAll(":", "\\:")}`)}`));
   const cases = program.commands.map((c) => {
     const specs = [...c.options.flatMap(optionSpecs), ...argumentSpecs(c)];
-    return `    ${c.name()}) ${specs.length ? `_arguments ${specs.join(" ")}` : ":"} ;;`;
+    return `    ${[c.name(), ...c.aliases()].join("|")}) ${specs.length ? `_arguments ${specs.join(" ")}` : ":"} ;;`;
   });
   return `#compdef unimcp
 
@@ -80,7 +81,7 @@ function argumentSpecs(cmd: Command): string[] {
   return cmd.registeredArguments.map((arg) => {
     const name = arg.name();
     const action = name === "id" ? "_unimcp_ids" : name === "name" && EXISTING_SERVER_COMMANDS.has(cmd.name()) ? "_unimcp_servers" : "";
-    return quote(`${arg.required ? ":" : "::"}${name}:${action}`);
+    return quote(`${arg.variadic ? "*:" : arg.required ? ":" : "::"}${name}:${action}`);
   });
 }
 

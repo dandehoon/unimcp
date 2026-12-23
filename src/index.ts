@@ -13,13 +13,19 @@ import { zshCompletion } from "./completion.js";
 import { dropClientGrants, editClientGrants, readClientGrants } from "./client-grants.js";
 import { runAuth } from "./auth.js";
 import { cmdList, cmdGet, cmdAdd, cmdAddJson, cmdRemove } from "./mcp.js";
-import type { AddOpts } from "./mcp.js";
+import type { AddOpts } from "./server-args.js";
 import { log, splitCommaSeparated, collectRepeatable } from "./utils.js";
 
 const LOCAL_MCP_FILE = path.join(process.cwd(), "unimcp.json");
 
 const LOCAL_FILE_EXISTS = existsSync(LOCAL_MCP_FILE);
 const ENV_CONFIG = process.env.UNIMCP_CONFIG;
+
+const ADD_EXAMPLES = `
+Examples:
+  unimcp add docs https://docs.example/mcp
+  unimcp add api https://api.example/mcp -H 'Authorization: Bearer \${API_TOKEN}'
+  unimcp add github -e GITHUB_TOKEN='\${GITHUB_TOKEN}' -- npx -y @modelcontextprotocol/server-github`;
 
 const program = new Command();
 
@@ -101,16 +107,17 @@ program
   });
 
 program
-  .command("add <name>")
-  .description("Add a server (--command/--url, --type, --args, --env, --header)")
-  .option("--type <stdio|http>", "Server type", "stdio")
-  .option("--command <cmd>", "Command to run (stdio)")
-  .option("--args <a,b,c>", "Comma-separated arguments (stdio)", splitCommaSeparated)
-  .option("--env <KEY=VAL>", "Env variable; repeatable", collectRepeatable, [] as string[])
-  .option("--url <url>", "Server URL (http)")
-  .option("--header <KEY=VAL>", "Request header; repeatable", collectRepeatable, [] as string[])
-  .action((name: string, opts: AddOpts, cmd) => {
-    cmdAdd(name, opts, resolveConfigPath(globalOpts(cmd).mcpFile));
+  .command("add <name> <commandOrUrl> [args...]")
+  .description("Add a server: a URL (http), or a command after -- (stdio)")
+  .option("-t, --transport <type>", "stdio, http or sse (default: http for a URL, else stdio)")
+  .option("-e, --env <KEY=value>", "Env variable for a command; repeatable", collectRepeatable, [] as string[])
+  .option("-H, --header <header>", 'Request header for a URL, "Key: value"; repeatable', collectRepeatable, [] as string[])
+  .option("--client-id <id>", "OAuth client ID for a URL")
+  .option("--callback-port <port>", "OAuth callback port for a URL")
+  .addHelpText("after", ADD_EXAMPLES)
+  .showHelpAfterError(ADD_EXAMPLES.trim())
+  .action((name: string, commandOrUrl: string, args: string[], opts: AddOpts, cmd) => {
+    cmdAdd({ name, target: { commandOrUrl, args }, opts }, resolveConfigPath(globalOpts(cmd).mcpFile));
   });
 
 program
@@ -129,7 +136,8 @@ program
 
 program
   .command("auth <name>")
-  .description("Authorize an OAuth server in the browser and store its tokens")
+  .alias("login")
+  .description("Sign in to a remote server in the browser and store its tokens")
   .option("--browser", "open a browser even when this looks like a remote shell")
   .option("--no-browser", "print the URL and accept the pasted redirect instead of opening a browser (default over SSH)")
   .option("--allow-http", "accept a plain http authorization URL even for an https server (testing)")

@@ -4,7 +4,7 @@ import path from "path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { loadRawConfig } from "../src/config.js";
 import { addMember, removeMember } from "../src/jsonc-edit.js";
-import { cmdAdd, cmdAddJson, cmdRemove } from "../src/mcp.js";
+import { cmdAdd, cmdAddJson, cmdRemove, markOAuth } from "../src/mcp.js";
 import { parseJsonc } from "../src/utils.js";
 
 const CONFIG = `{
@@ -37,7 +37,7 @@ describe("add, add-json, remove", () => {
   test("keep profile grants, comments and formatting", () => {
     const before = loadRawConfig(file);
 
-    cmdAdd("a", { type: "stdio", command: "a-mcp", env: [], header: [] }, file);
+    cmdAdd({ name: "a", target: { commandOrUrl: "a-mcp", args: [] }, opts: { env: [], header: [] } }, file);
     expectOnlyServersChanged(["db", "docs", "a"]);
     cmdAddJson("b", '{ "command": "b-mcp", "args": ["-y"] }', file);
     expectOnlyServersChanged(["db", "docs", "a", "b"]);
@@ -49,6 +49,11 @@ describe("add, add-json, remove", () => {
     expect(readFileSync(file, "utf-8")).toBe(CONFIG);
   });
 
+  test("markOAuth touches only its server", () => {
+    markOAuth("docs", file);
+    expect(readFileSync(file, "utf-8")).toBe(CONFIG.replace('/mcp" }', '/mcp", "auth": "oauth" }'));
+  });
+
   test("add creates a missing file", () => {
     const missing = path.join(dir, "new", "unimcp.json");
     cmdAddJson("a", '{ "command": "a" }', missing);
@@ -57,7 +62,7 @@ describe("add, add-json, remove", () => {
 });
 
 describe("jsonc-edit", () => {
-  const at = (name: string) => ({ section: "s", name });
+  const at = (name: string) => ["s", name];
 
   test.each([
     ['{}', { s: { n: 1 } }],
@@ -80,6 +85,11 @@ describe("jsonc-edit", () => {
     ['{"s": {"a": 1}}', '{"s": {"a": 1}}'],
   ])("removes from %j", (raw, expected) => {
     expect(removeMember(raw, at("n"))).toBe(expected);
+  });
+
+  test("adds to a nested one-line object in place", () => {
+    expect(addMember('{\n  "s": {\n    "a": { "url": "u" } // a\n  }\n}', ["s", "a", "auth"], "oauth"))
+      .toBe('{\n  "s": {\n    "a": { "url": "u", "auth": "oauth" } // a\n  }\n}');
   });
 
   test("indents like the file", () => {

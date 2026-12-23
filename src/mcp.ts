@@ -1,17 +1,10 @@
 import { loadRawConfig } from "./config.js";
 import type { Config, ServerConfig } from "./config.js";
 import { addMember, removeMember } from "./jsonc-edit.js";
-import { log, parseKvPairs, readFileSafe, writeFileSafe, RESERVED_SERVER_NAME } from "./utils.js";
+import { buildServer } from "./server-args.js";
+import type { AddOpts, AddTarget } from "./server-args.js";
+import { log, readFileSafe, writeFileSafe, RESERVED_SERVER_NAME } from "./utils.js";
 import { formatServer, formatListLine } from "./mcp-format.js";
-
-export type AddOpts = {
-  type: "stdio" | "http";
-  command?: string;
-  args?: string[];
-  env: string[];
-  url?: string;
-  header: string[];
-};
 
 // --- subcommands ---
 
@@ -39,14 +32,13 @@ export function cmdGet(name: string, configPath: string): void {
   for (const line of formatServer(srv)) log(line);
 }
 
-export function cmdAdd(name: string, opts: AddOpts, configPath: string): void {
+export type AddRequest = { name: string; target: AddTarget; opts: AddOpts };
+
+export function cmdAdd({ name, target, opts }: AddRequest, configPath: string): void {
   requireArg(name, "add requires a server name");
+  guardNotExists(name, readConfig(configPath));
 
-  const config = readConfig(configPath);
-  guardNotExists(name, config);
-
-  const srv = opts.type === "http" ? buildHttpServer(opts) : buildStdioServer(opts);
-  persistServer(name, srv, configPath);
+  persistServer(name, buildServer(target, opts), configPath);
 }
 
 export function cmdAddJson(name: string, jsonStr: string, configPath: string): void {
@@ -65,8 +57,14 @@ export function cmdRemove(name: string, configPath: string): void {
   const config = readConfig(configPath);
   requireServer(name, config);
 
-  editConfig(configPath, (raw) => removeMember(raw, { section: "mcpServers", name }));
+  editConfig(configPath, (raw) => removeMember(raw, ["mcpServers", name]));
   log(`[mcp] removed '${name}'`);
+}
+
+/** Marks a server as OAuth, so the daemon connects it with the tokens a sign-in stored. */
+export function markOAuth(name: string, configPath: string): void {
+  editConfig(configPath, (raw) => addMember(raw, ["mcpServers", name, "auth"], "oauth"));
+  log(`[mcp] marked '${name}' as "auth": "oauth"`);
 }
 
 // --- helpers ---
@@ -91,22 +89,6 @@ function guardNotExists(name: string, config: Config): void {
   if (config.mcpServers[name]) die(`server '${name}' already exists — remove it first`);
 }
 
-function buildStdioServer(opts: AddOpts): ServerConfig {
-  if (!opts.command) die("--command is required for stdio servers");
-  const env = kvPairsOrUndefined(opts.env);
-  return {
-    command: opts.command,
-    ...(opts.args?.length && { args: opts.args }),
-    ...(env && { env }),
-  };
-}
-
-function buildHttpServer(opts: AddOpts): ServerConfig {
-  if (!opts.url) die("--url is required for http servers");
-  const headers = kvPairsOrUndefined(opts.header);
-  return { type: "http", url: opts.url, ...(headers && { headers }) };
-}
-
 function readConfig(configPath: string): Config {
   try {
     return loadRawConfig(configPath);
@@ -122,7 +104,7 @@ function editConfig(configPath: string, change: (raw: string) => string): void {
 }
 
 function persistServer(name: string, srv: ServerConfig, configPath: string): void {
-  editConfig(configPath, (raw) => addMember(raw, { section: "mcpServers", name }, srv));
+  editConfig(configPath, (raw) => addMember(raw, ["mcpServers", name], srv));
   log(`[mcp] added '${name}'`);
 }
 
@@ -132,8 +114,4 @@ function parseServerJson(jsonStr: string): ServerConfig {
   } catch {
     die(`invalid JSON: ${jsonStr}`);
   }
-}
-
-function kvPairsOrUndefined(pairs: string[]): Record<string, string> | undefined {
-  return pairs.length > 0 ? parseKvPairs(pairs) : undefined;
 }

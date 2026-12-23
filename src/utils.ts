@@ -21,16 +21,6 @@ export function collectRepeatable(val: string, prev: string[]): string[] {
   return prev;
 }
 
-export function parseKvPairs(pairs: string[]): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const pair of pairs) {
-    const eq = pair.indexOf("=");
-    if (eq === -1) continue;
-    result[pair.slice(0, eq)] = pair.slice(eq + 1);
-  }
-  return result;
-}
-
 export function tryUnlink(filePath: string): void {
   try { unlinkSync(filePath); } catch { /* already gone */ }
 }
