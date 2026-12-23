@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import type { Tool } from "@modelcontextprotocol/client";
 import type { Profile, ServerConfig } from "../src/config.js";
-import { expandProfiles, findServer, routeProfile, withNote, withProfileArg, withoutPinnedArgs } from "../src/profiles.js";
+import { expandProfiles, findServer, owningServer, routeProfile, withNote, withProfileArg, withoutPinnedArgs } from "../src/profiles.js";
 import { Aggregator } from "../src/aggregator.js";
 
 const mongo: ServerConfig = {
@@ -46,6 +46,11 @@ describe("findServer", () => {
     expect(findServer(config, "mongo")).toBeUndefined();
     expect(findServer(config, "mongo.nope")).toBeUndefined();
     expect(findServer(config, "mongo.constructor")).toBeUndefined();
+  });
+
+  test("owningServer names the entry behind a plain server, dotted or not, and a member", () => {
+    const dotted = { mcpServers: { ...config.mcpServers, "a.b": { command: "z" } } };
+    expect(["plain", "a.b", "mongo.beta"].map((name) => owningServer(dotted, name))).toEqual(["plain", "a.b", "mongo"]);
   });
 });
 

@@ -15,8 +15,8 @@ Requires Node `^22.23.4`, `^24.22.1` or `>=26.12.1`.
 npm install -g @dandehoon/unimcp
 
 unimcp collect --save    # import the servers your clients already have, or add them:
-unimcp add context7 --type http --url https://mcp.context7.com/mcp
-unimcp add github --command npx --args "-y,@modelcontextprotocol/server-github" --env GITHUB_TOKEN='${GITHUB_TOKEN}'
+unimcp add context7 https://mcp.context7.com/mcp
+unimcp add github -e GITHUB_TOKEN='${GITHUB_TOKEN}' -- npx -y @modelcontextprotocol/server-github
 
 unimcp setup --global    # register unimcp with your clients (--target=claude,cursor,copilot,opencode,codex,antigravity)
 unimcp                   # in a terminal: daemon status and tools
@@ -97,7 +97,7 @@ Grants are a guardrail, not a security boundary: any local process can claim any
 
 ### OAuth
 
-Mark a remote server `"auth": "oauth"`, then sign in once with `unimcp auth <name>`, or from the agent: `unimcp__refresh` naming the server, or a call to it, returns a sign-in link to open in a browser on the daemon's machine; the daemon takes the redirect and connects the server. With `"oauth": { "openBrowser": true }` it opens the link itself. Over SSH, use `unimcp auth`. Tokens live owner-only under `~/.config/unimcp/oauth/` and refresh automatically. A server without dynamic client registration needs `"oauth": { "clientId", "clientSecret", "scopes", "callbackPort" }`, with `http://localhost:<callbackPort>/callback` (default 4849) allowed as its redirect URL. Over SSH, on Linux with no display, or with `--no-browser`, it prints the URL instead of opening a browser (`--browser` forces it open; `--allow-http` accepts a plain-http authorization URL even for an https server; one whose own url is http is accepted anyway): approve anywhere, then paste into the terminal the address the browser was redirected to — the page itself won't load.
+Sign in to a remote server once with `unimcp auth <name>` (or `login`), which also marks it `"auth": "oauth"` in the config. A server already marked can be signed in to from the agent: `unimcp__refresh` naming the server, or a call to it, returns a sign-in link to open in a browser on the daemon's machine; the daemon takes the redirect and connects the server. With `"oauth": { "openBrowser": true }` it opens the link itself. Over SSH, use `unimcp auth`. Tokens live owner-only under `~/.config/unimcp/oauth/` and refresh automatically. A server without dynamic client registration needs `"oauth": { "clientId", "clientSecret", "scopes", "callbackPort" }`, with `http://localhost:<callbackPort>/callback` (default 4849) allowed as its redirect URL. Over SSH, on Linux with no display, or with `--no-browser`, it prints the URL instead of opening a browser (`--browser` forces it open; `--allow-http` accepts a plain-http authorization URL even for an https server; one whose own url is http is accepted anyway): approve anywhere, then paste into the terminal the address the browser was redirected to — the page itself won't load.
 
 ## Commands
 
@@ -105,11 +105,13 @@ Mark a remote server `"auth": "oauth"`, then sign in once with `unimcp auth <nam
 unimcp                       Stdio bridge for a client; in a terminal, `status`
 unimcp status                Running daemons and their tools
 unimcp list | get <name>     Configured servers
-unimcp add <name> …          Add a server (--command/--args/--env or --url/--header); add-json <name> <json>
+unimcp add <name> <url>      Add a remote server (-H "Key: value", -t sse, --client-id, --callback-port)
+unimcp add <name> -- <cmd …> Add a stdio server (-e KEY=value, before the --)
+unimcp add-json <name> <json>  Add a server from its JSON entry
 unimcp remove <name>         Remove a server
 unimcp collect [--save]      Merge the MCP configs of installed clients
 unimcp setup [--global]      Register unimcp in client configs
-unimcp auth <name>           Sign in to an OAuth server (<server>.<profile> for a profile)
+unimcp auth | login <name>   Sign in to a remote server (<server>.<profile> for a profile)
 unimcp grant <pid> [-- ±g…]  List, add (+g) or remove (-g) a client process's grants; --drop clears
 unimcp restart [id|--all]    Stop a daemon; the next client respawns it
 unimcp stop <id> | shutdown  Stop one daemon / all of them
