@@ -3,6 +3,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { ProtocolError, SdkError, SdkErrorCode, SSEClientTransport, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { type ServerConfig, isHttpServer, isSseServer, isOAuthServer } from "./config.js";
 import { AuthRequiredError, FileOAuthProvider } from "./oauth.js";
+import { unpooledFetch, withHeaders } from "./unpooled-fetch.js";
 
 // Upstream transports, and the error shapes and timeout the aggregator judges them by.
 
@@ -12,6 +13,7 @@ export function buildTransport(name: string, srv: ServerConfig): Transport {
   }
   if (isHttpServer(srv)) {
     return new StreamableHTTPClientTransport(new URL(srv.url), {
+      fetch: unpooledFetch,
       requestInit: { headers: srv.headers },
       authProvider: isOAuthServer(srv) ? new FileOAuthProvider({ name, srv }) : undefined,
     });
@@ -29,17 +31,11 @@ export function buildSSETransport(name: string, srv: ServerConfig): SSEClientTra
   const headers = "headers" in srv ? srv.headers : undefined;
   const url = new URL((srv as { url: string }).url);
   return new SSEClientTransport(url, {
-    eventSourceInit: headers ? { fetch: (input, init) => fetch(input, { ...init, headers: withHeaders(init?.headers, headers) }) } : undefined,
+    fetch: unpooledFetch,
+    eventSourceInit: headers ? { fetch: (input, init) => unpooledFetch(input, { ...init, headers: withHeaders(init?.headers, headers) }) } : undefined,
     requestInit: headers ? { headers } : undefined,
     authProvider: isOAuthServer(srv) ? new FileOAuthProvider({ name, srv }) : undefined,
   });
-}
-
-/** The SDK passes a `Headers` instance, which object spread would empty — dropping its bearer token. */
-function withHeaders(base: HeadersInit | undefined, extra: Record<string, string>): Headers {
-  const merged = new Headers(base);
-  for (const [k, v] of Object.entries(extra)) merged.set(k, v);
-  return merged;
 }
 
 export function isAuthError(err: unknown): boolean {

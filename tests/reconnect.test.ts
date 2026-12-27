@@ -52,6 +52,18 @@ describe("upstream reconnect", () => {
     expect(changes).toBeGreaterThan(0);
   });
 
+  test("a retry opens a new connection instead of reusing one that leads to the wrong place", async () => {
+    let blocked = true;
+    const u = await upstream({ blocked: () => blocked });
+    const agg = aggregator();
+    await agg.connect(config(u.port));
+    expect(state(agg)).not.toBe("connected");
+
+    blocked = false;
+    await eventually(() => state(agg) === "connected");
+    expect(await agg.callTool("up__ping", {})).toMatchObject({ content: [{ text: "pong" }] });
+  });
+
   test("a call after the server lost its session reconnects and runs exactly once", async () => {
     const first = await upstream();
     const agg = aggregator();

@@ -12,9 +12,13 @@ import { isInitializeRequest, McpServer } from "@modelcontextprotocol/server";
  */
 export type Upstream = { port: number; calls: number; stop: () => Promise<void>; addTool: (name: string) => void; addResource: (name: string) => void };
 
-/** `slow` holds every `slow` call until the promise settles. */
-export async function startUpstream(opts: { port?: number; slow?: Promise<void> } = {}): Promise<Upstream> {
+/**
+ * `slow` holds every `slow` call until the promise settles. `blocked` is asked once per connection, on its
+ * first request: a blocked connection answers 403 for as long as it lives, as one to the wrong address would.
+ */
+export async function startUpstream(opts: { port?: number; slow?: Promise<void>; blocked?: () => boolean } = {}): Promise<Upstream> {
   const sessions = new Map<string, NodeStreamableHTTPServerTransport>();
+  const blockedSockets = new WeakMap<object, boolean>();
   const servers: McpServer[] = [];
   const resources: string[] = [];
   const upstream: Upstream = {
@@ -27,6 +31,11 @@ export async function startUpstream(opts: { port?: number; slow?: Promise<void> 
   };
   const server = http.createServer(async (req, res) => {
     const body = req.method === "POST" ? JSON.parse(await readBody(req)) : undefined;
+    if (!blockedSockets.has(req.socket)) blockedSockets.set(req.socket, opts.blocked?.() ?? false);
+    if (blockedSockets.get(req.socket)) {
+      res.writeHead(403).end("blocked");
+      return;
+    }
     const known = sessions.get(String(req.headers["mcp-session-id"]));
     if (known) return known.handleRequest(req, res, body);
     if (!isInitializeRequest(body)) {

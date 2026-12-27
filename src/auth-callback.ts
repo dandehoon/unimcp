@@ -3,6 +3,7 @@ import { randomBytes } from "crypto";
 import readline from "readline";
 import { auth } from "@modelcontextprotocol/client";
 import type { FileOAuthProvider } from "./oauth.js";
+import { unpooledFetch } from "./unpooled-fetch.js";
 import { log } from "./utils.js";
 
 const CALLBACK_TIMEOUT_MS = 5 * 60_000;
@@ -54,7 +55,7 @@ export function parseCallback(url: URL, expectedState: string): CallbackResult {
 export async function beginAuthorization(
   { provider, serverUrl, callback }: { provider: FileOAuthProvider; serverUrl: string; callback: Callback },
 ): Promise<(() => Promise<void>) | null> {
-  const authOpts = { serverUrl, scope: provider.scope };
+  const authOpts = { serverUrl, scope: provider.scope, fetchFn: unpooledFetch };
   if ((await auth(provider, authOpts)) !== "REDIRECT") return null;
   return async () => {
     const { code, iss } = await callback.response;
