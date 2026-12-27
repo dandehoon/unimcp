@@ -18,7 +18,7 @@ export type Upstream = { port: number; calls: number; stop: () => Promise<void>;
  */
 export async function startUpstream(opts: { port?: number; slow?: Promise<void>; blocked?: () => boolean } = {}): Promise<Upstream> {
   const sessions = new Map<string, NodeStreamableHTTPServerTransport>();
-  const blockedPorts = new Map<number | undefined, boolean>();
+  const blockedSockets = new WeakMap<object, boolean>();
   const servers: McpServer[] = [];
   const resources: string[] = [];
   const upstream: Upstream = {
@@ -31,9 +31,8 @@ export async function startUpstream(opts: { port?: number; slow?: Promise<void>;
   };
   const server = http.createServer(async (req, res) => {
     const body = req.method === "POST" ? JSON.parse(await readBody(req)) : undefined;
-    const peer = req.socket.remotePort;
-    if (!blockedPorts.has(peer)) blockedPorts.set(peer, opts.blocked?.() ?? false);
-    if (blockedPorts.get(peer)) {
+    if (!blockedSockets.has(req.socket)) blockedSockets.set(req.socket, opts.blocked?.() ?? false);
+    if (blockedSockets.get(req.socket)) {
       res.writeHead(403).end("blocked");
       return;
     }

@@ -3,6 +3,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { ProtocolError, SdkError, SdkErrorCode, SSEClientTransport, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { type ServerConfig, isHttpServer, isSseServer, isOAuthServer } from "./config.js";
 import { AuthRequiredError, FileOAuthProvider } from "./oauth.js";
+import { unpooledFetch, withHeaders } from "./unpooled-fetch.js";
 
 // Upstream transports, and the error shapes and timeout the aggregator judges them by.
 
@@ -35,22 +36,6 @@ export function buildSSETransport(name: string, srv: ServerConfig): SSEClientTra
     requestInit: headers ? { headers } : undefined,
     authProvider: isOAuthServer(srv) ? new FileOAuthProvider({ name, srv }) : undefined,
   });
-}
-
-/**
- * A new connection for every request. A pooled one stays tied to the address its host had when it opened,
- * so after a network change (a VPN coming up, say) every retry would go back to the old address and keep
- * that connection alive. Bun skips its pool on `keepalive: false`; Node only heeds the header.
- */
-function unpooledFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
-  return fetch(input, { ...init, keepalive: false, headers: withHeaders(init?.headers, { connection: "close" }) });
-}
-
-/** The SDK passes a `Headers` instance, which object spread would empty — dropping its bearer token. */
-function withHeaders(base: HeadersInit | undefined, extra: Record<string, string>): Headers {
-  const merged = new Headers(base);
-  for (const [k, v] of Object.entries(extra)) merged.set(k, v);
-  return merged;
 }
 
 export function isAuthError(err: unknown): boolean {

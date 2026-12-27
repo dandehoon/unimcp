@@ -15,6 +15,7 @@ src/
   resources.ts    # Resource/skill URI routing — `skill://<server>/…` rewrite, first-owner URIs, visibility by item name
   content.ts      # resources/* and skills/* handlers: served by the daemon, forwarded by the bridge
   transport.ts    # Upstream transports (stdio / StreamableHTTP / SSE), transport and auth error checks, withTimeout
+  unpooled-fetch.ts # `fetch` that opens a new connection per upstream request, under Bun and Node
   client-grants.ts # `grants/<pid>` per client process: `unimcp grant` edits, stale and exited-client files ignored or pruned
   stdio.ts        # Starting a stdio upstream — no kill deadline (StillStarting), stderr kept and masked for the error
   refresh.ts      # `unimcp__refresh` tool — schema, argument checks, report
@@ -121,7 +122,7 @@ pnpm build          # bun build --compile --minify → dist/unimcp
 pnpm install-bin    # build + cp dist/unimcp /usr/local/bin/unimcp + zsh completion into /usr/local/share/zsh/site-functions
 ```
 
-Tests are unit-level; `stdio-start.test.ts` spawns `tests/fixtures/stdio-server.ts` as a real child, nothing networked. Before committing: `pnpm typecheck` (zero errors) and `pnpm test` (all pass); smoke test: `printf '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\n' | timeout 20 pnpm dev 2>/dev/null`
+Tests are unit-level; `stdio-start.test.ts` spawns `tests/fixtures/stdio-server.ts` and `unpooled-fetch.test.ts` runs the fetch under `node` (needs `openssl`), nothing beyond loopback. Before committing: `pnpm typecheck` (zero errors) and `pnpm test` (all pass); smoke test: `printf '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\n' | timeout 20 pnpm dev 2>/dev/null`
 
 ---
 
@@ -292,7 +293,7 @@ PROFILE_ARG      = "profile"                            (profiles.ts)
   - `connect()` tries members in order until one succeeds or is `starting`; the rest stay `idle` and connect on first call, or on a `unimcp__refresh` from a client holding their profile
 - A stdio upstream gets no kill deadline (`stdio.ts`): one still running after 30 s is left `starting` (usually a first `npx` install) and adopted when it answers, or stopped after 10 min as hung. Nothing starts a second copy into the same install dir meanwhile: calls to it, or to a profile sibling starting or connecting, fail fast, and a config reload waits for it (`whenStarted`). A failed start's `lastError` carries the child's last stderr lines, masked (see above); its stderr is also forwarded to the daemon's own, as an inherited stream would be
 - A down upstream is retried in the background with backoff capped at 10 min, for as long as it stays down (auth failures wait for `retryIfDown`); a call to it reconnects inline first. A failed call is sent again once, after a reconnect, only when the upstream provably never ran it (`wasNotDelivered`: refused, unknown session); a timed-out call (our deadline, the SDK's, or an upstream's `-32001`) counts as a dead upstream only if a ping fails too, and the bridge never resends one. An upstream's own `tools/list_changed` re-lists that server. When a server's tools change, the daemon sends `tools/list_changed` down each bridge's GET stream and the bridge forwards it
-- Every upstream HTTP request opens its own connection (`unpooledFetch` in `transport.ts`): a pooled one keeps the address its host had when it opened, so after a network change retries would stay on the wrong one
+- Every upstream HTTP request opens its own connection (`unpooledFetch` in `unpooled-fetch.ts`), OAuth sign-in and HTTP/2-capable servers included: a pooled one keeps the address its host had when it opened, so after a network change retries would stay on the wrong one
 - `unimcp__refresh({ servers? })` (`refresh.ts`, always listed, outside filters and grants): reconnects the named servers that are down — all when omitted or empty, a group covering the members whose profile the client holds — skipping the backoff, connects the `idle` members whose profile the client holds, and re-lists connected ones (bypassing the SDK's response cache); it never restarts a healthy one (the daemon is shared). After at most 45 s, plus up to 10 s to start a sign-in (under the bridge's 60 s request timeout), it returns each server's state, `lastError` when down, `needsSignIn` for one needing OAuth sign-in — with a `signIn` link (or its error) only when `servers` names it — and the client's tools; slower connects carry on. `unimcp` is a reserved server name (`unimcp add` refuses it, the daemon skips it)
 - An upstream's `tools/list_changed` re-lists its tools, and its `resources/list_changed` its content, each with one re-read in flight per client, plus one more if another arrives meanwhile
 - `lastError` is masked in `markFailed`, whatever the transport, against `Config.expandedValues` and the `env`/`headers`/`oauth.clientSecret` values its last connect resolved (`$(command)` output included), so a failed `$(command)` keeps its name
