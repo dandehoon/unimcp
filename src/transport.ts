@@ -12,6 +12,7 @@ export function buildTransport(name: string, srv: ServerConfig): Transport {
   }
   if (isHttpServer(srv)) {
     return new StreamableHTTPClientTransport(new URL(srv.url), {
+      fetch: unpooledFetch,
       requestInit: { headers: srv.headers },
       authProvider: isOAuthServer(srv) ? new FileOAuthProvider({ name, srv }) : undefined,
     });
@@ -29,10 +30,20 @@ export function buildSSETransport(name: string, srv: ServerConfig): SSEClientTra
   const headers = "headers" in srv ? srv.headers : undefined;
   const url = new URL((srv as { url: string }).url);
   return new SSEClientTransport(url, {
-    eventSourceInit: headers ? { fetch: (input, init) => fetch(input, { ...init, headers: withHeaders(init?.headers, headers) }) } : undefined,
+    fetch: unpooledFetch,
+    eventSourceInit: headers ? { fetch: (input, init) => unpooledFetch(input, { ...init, headers: withHeaders(init?.headers, headers) }) } : undefined,
     requestInit: headers ? { headers } : undefined,
     authProvider: isOAuthServer(srv) ? new FileOAuthProvider({ name, srv }) : undefined,
   });
+}
+
+/**
+ * A new connection for every request. A pooled one stays tied to the address its host had when it opened,
+ * so after a network change (a VPN coming up, say) every retry would go back to the old address and keep
+ * that connection alive. Bun skips its pool on `keepalive: false`; Node only heeds the header.
+ */
+function unpooledFetch(input: string | URL | Request, init?: RequestInit): Promise<Response> {
+  return fetch(input, { ...init, keepalive: false, headers: withHeaders(init?.headers, { connection: "close" }) });
 }
 
 /** The SDK passes a `Headers` instance, which object spread would empty — dropping its bearer token. */
